@@ -527,15 +527,16 @@ async function saveBlob(blob,filename){
 
 /* ---- IA : Claude via la clé saisie dans Réglages (facultatif) ---- */
 const KEY="cone-cle-claude",MODEL="claude-sonnet-5-5";
-const cle=()=>lsGet(KEY)||"";
+const cle=()=>lsGet(KEY)||((mem.config&&mem.config.ia&&mem.config.ia.cle)||"");
 function b64(blob){return new Promise((ok,ko)=>{const r=new FileReader();r.onload=()=>ok(String(r.result).split(",")[1]);r.onerror=()=>ko(r.error);r.readAsDataURL(blob)})}
 async function ask(prompt,opts){
   opts=opts||{};const content=[];
-  for(const im of (opts.images||[])){content.push({type:"image",source:{type:"base64",media_type:im.type||"image/jpeg",data:await b64(im)}})}
+  for(const im of (opts.images||[])){const pdf=im.type==="application/pdf";content.push(pdf?{type:"document",source:{type:"base64",media_type:"application/pdf",data:await b64(im)}}:{type:"image",source:{type:"base64",media_type:im.type||"image/jpeg",data:await b64(im)}})}
   content.push({type:"text",text:prompt});
-  let r;try{r=await fetch("https://api.anthropic.com/v1/messages",{method:"POST",headers:{"content-type":"application/json","x-api-key":cle(),"anthropic-version":"2023-06-01","anthropic-dangerous-direct-browser-access":"true"},body:JSON.stringify({model:MODEL,max_tokens:opts.maxTokens||4000,messages:[{role:"user",content}]})})}
+  let r;try{r=await fetch("https://api.anthropic.com/v1/messages",{method:"POST",headers:{"content-type":"application/json","x-api-key":cle(),"anthropic-version":"2023-06-01","anthropic-dangerous-direct-browser-access":"true"},body:JSON.stringify({model:MODEL,max_tokens:opts.maxTokens||8000,output_config:{effort:opts.effort||"low"},messages:[{role:"user",content}]})})}
   catch(e){const er=new Error("pas de réseau");er.code="network";throw er}
-  if(!r.ok){const er=new Error("Claude "+r.status);er.code=r.status===401?"cle_invalide":r.status===429?"rate_limited":"erreur_"+r.status;throw er}
+  if(!r.ok){let m="";try{const j=await r.json();m=(j&&j.error&&j.error.message)||""}catch(e){}
+    const er=new Error("Claude "+r.status+(m?" : "+m:""));er.code=r.status===401||r.status===403?"cle_invalide":/credit|balance|billing/i.test(m)?"credit":r.status===429?"rate_limited":r.status===529||r.status>=500?"surcharge":r.status===413?"trop_gros":"erreur_"+r.status;er.detail=m;throw er}
   const j=await r.json();return{text:(j.content||[]).filter(b=>b.type==="text").map(b=>b.text).join("")}}
 function sample(prompt,opts){return ask(prompt,opts)}
 sample.json=async(prompt,opts)=>{const{text}=await ask(prompt+"\n\nRéponds uniquement avec le JSON, sans texte autour ni balises.",opts);const t=text.replace(/```(?:json)?/g,"");const a=t.indexOf("{"),b=t.lastIndexOf("}");const a2=t.indexOf("["),b2=t.lastIndexOf("]");
@@ -553,7 +554,8 @@ const nbDocs=()=>Object.entries(mem).filter(([k])=>k!=="config").reduce((s,[,v])
 async function exporter(){
   const blobs={};
   if(idb){const keys=await tx(BL,"readonly",s=>s.getAllKeys());for(const k of keys){const b=await tx(BL,"readonly",s=>s.get(k));if(b)blobs[k]="data:"+(b.type||"image/jpeg")+";base64,"+await b64(b)}}
-  const out={app:"CONE",format:1,date:new Date().toISOString(),mem,blobs};
+  const m2=clone(mem);if(m2.config)delete m2.config.ia;
+  const out={app:"CONE",format:1,date:new Date().toISOString(),mem:m2,blobs};
   const d=new Date();const nom="CONE-sauvegarde-"+d.getFullYear()+"-"+String(d.getMonth()+1).padStart(2,"0")+"-"+String(d.getDate()).padStart(2,"0")+".json";
   await saveBlob(new Blob([JSON.stringify(out)],{type:"application/json"}),nom);
   lsSet("cone-backup",String(Date.now()));
@@ -595,7 +597,7 @@ window.__coneSA={
     return apparence+compte+`<h2>💾 Mes données</h2><div class="card"><p class="small" style="margin-top:0">${sync?"Copie de secours (facultative) de vos clients, chantiers et photos":"Vos clients, chantiers et photos sont enregistrés sur cet appareil uniquement"} (${nbDocs()} éléments, ${blobUrl.size} photos). ${last?"Dernière sauvegarde : "+new Date(last).toLocaleDateString("fr-BE")+".":"Aucune sauvegarde pour l'instant."}</p>
     <div class="btns"><button class="btn" type="button" data-sa="export">💾 Sauvegarder (fichier)</button><label class="btn alt filebtn">📥 Restaurer une sauvegarde<input type="file" accept="application/json,.json" data-sa-import hidden></label></div>
     <p class="small">Pour passer d'un appareil à l'autre : « Sauvegarder » ici, puis « Restaurer » sur l'autre appareil.</p></div>
-    <h2>🌿 Scanner de plantes et lecture des tickets</h2><div class="card"><p class="small" style="margin-top:0">Ces fonctions utilisent l'IA Claude. Collez votre clé Claude (console.anthropic.com → API Keys). Elle reste sur cet appareil. Coût : environ 1 à 3 centimes par photo.</p>
+    <h2>🧾 Lecture des factures et 🌿 scanner de plantes</h2><div class="card"><p class="small" style="margin-top:0">${k?"✅ Lecture automatique activée.":"⚠️ Lecture automatique désactivée : sans clé, les factures scannées restent à remplir à la main."} Ces fonctions utilisent l'IA Claude. Collez votre clé Claude (platform.claude.com → API Keys, avec un peu de crédit). ${sync?"Elle est retenue sur tous vos appareils (Mac, iPhone), jamais chez les ouvriers.":"Elle reste sur cet appareil."} Coût : environ 1 à 2 centimes par facture.</p>
     <label for="sa_cle">Clé Claude</label><input id="sa_cle" type="password" autocomplete="off" placeholder="sk-ant-…" value="${esc(k)}">
     <div class="btns"><button class="btn" type="button" data-sa="cle">Enregistrer la clé</button>${k?`<button class="btn alt" type="button" data-sa="nocle">Retirer la clé</button>`:""}</div>
     <p class="small">${k?"✅ IA activée.":"IA désactivée : tout le reste de l'app fonctionne normalement."}</p></div>`;
@@ -603,8 +605,8 @@ window.__coneSA={
 document.addEventListener("click",async e=>{const b=e.target.closest("[data-sa]");if(!b)return;e.preventDefault();e.stopPropagation();
   const a=b.dataset.sa;
   if(a==="export"){b.disabled=true;try{await exporter();alertMsg("Sauvegarde prête.")}catch(err){alertMsg("Sauvegarde impossible.")}b.disabled=false}
-  if(a==="cle"){const v=(document.getElementById("sa_cle").value||"").trim();if(!/^sk-ant-/.test(v)){alertMsg("La clé commence par « sk-ant- ».");return}lsSet(KEY,v);location.reload()}
-  if(a==="nocle"){lsSet(KEY,null);location.reload()}
+  if(a==="cle"){const v=(document.getElementById("sa_cle").value||"").trim();if(!/^sk-ant-/.test(v)){alertMsg("La clé commence par « sk-ant- ».");return}lsSet(KEY,v);if(!sync||sync.role()==="patron"){db.doc("config/ia").set({cle:v,le:new Date().toISOString()})}setTimeout(()=>location.reload(),600)}
+  if(a==="nocle"){lsSet(KEY,null);if(mem.config&&mem.config.ia)db.doc("config/ia").delete();setTimeout(()=>location.reload(),600)}
   if(a==="theme"){const v=b.dataset.v;lsSet("cone-apparence",v);if(v==="auto")document.documentElement.removeAttribute("data-theme");else document.documentElement.setAttribute("data-theme",v);document.querySelectorAll('[data-sa="theme"]').forEach(x=>x.classList.toggle("alt",x.dataset.v!==v))}
   if(a==="sync"&&sync){sync.now();alertMsg("Synchronisation lancée.")}
   if(a==="logout"&&sync)sync.deconnexion(true);
@@ -1391,7 +1393,7 @@ main.addEventListener("input",e=>{
   if(!draft)return;
   if(el.dataset.nc){draft._nc[el.dataset.nc]=el.value;if(el.dataset.nc==="adresse")upMap(el);return}
   if(el.dataset.f==="adresse")upMap(el);
-  if(["ttc","tva"].includes(el.dataset.f)&&route.tab==="compta"){const o=document.getElementById("p_ht");const t=num(el.id==="p_ttc"?el.value:draft.ttc),tv=num(el.id==="p_tva"?el.value:draft.tva);if(o)o.textContent=t?`HTVA ${eur(t/(1+tv/100))} · TVA ${eur(t-t/(1+tv/100))}`:""}
+  if(["ttc","tva"].includes(el.dataset.f)&&route.tab==="compta"){const o=document.getElementById("p_ht");const t=num(el.id==="p_ttc"?el.value:draft.ttc),tv=num(el.id==="p_tva"?el.value:draft.tva);if(o)o.textContent=t?(draft.ht!==undefined&&draft.ht!==""&&num(draft.ht)?`HTVA ${eur(num(draft.ht))} · TVA ${eur(t-num(draft.ht))} (montants de la facture)`:`HTVA ${eur(t/(1+tv/100))} · TVA ${eur(t-t/(1+tv/100))}`):""}
   if(["dechKg","dechCout","dechPrixT","dechFactT"].includes(el.dataset.f)&&route.tab==="chantiers"){draft[el.dataset.f]=el.value;if(draft.dechMode==="poids")majEvacPoids(draft);softTotals();return}
   if(el.dataset.f==="dechSite"&&route.tab==="chantiers"){draft.dechSite=el.value;delete draft.dechPrixT;rerender();return}
   if(el.dataset.f==="m3"&&route.tab==="chantiers"){draft.m3=el.value;if(draft.mode!=="devis"){if(draft.dechMode!=="poids")majEvac(draft);softTotals()}else{const o=document.getElementById("h_m3i");if(o)o.textContent=num(el.value)?`≈ ${nbVoyages(el.value)} voyage(s) avec la remorque · repris dans « Faire le devis »`:""}return}
@@ -1419,11 +1421,13 @@ let softT;function softTotals(){clearTimeout(softT);softT=setTimeout(()=>{const 
 function shrink(file,max,q){return new Promise((res,rej)=>{const img=new Image();const u=URL.createObjectURL(file);img.onload=()=>{const k=Math.min(1,max/Math.max(img.width,img.height));const cv=document.createElement("canvas");cv.width=Math.round(img.width*k);cv.height=Math.round(img.height*k);cv.getContext("2d").drawImage(img,0,0,cv.width,cv.height);URL.revokeObjectURL(u);cv.toBlob(b=>b?res(b):rej(new Error("conversion")),"image/jpeg",q)};img.onerror=()=>{URL.revokeObjectURL(u);rej(new Error("image illisible"))};img.src=u})}
 function blobToData(b){return new Promise(r=>{const f=new FileReader();f.onload=()=>r(f.result);f.readAsDataURL(b)})}
 let lastScan=null;
+main.addEventListener("input",e=>{const el=e.target;if(el.dataset.pl===undefined||!draft||!draft.lignes)return;const l=draft.lignes[+el.dataset.pl];if(l)l[el.dataset.plf]=el.value});
 main.addEventListener("change",async e=>{
   const el=e.target;if(!el.dataset.scan)return;const f=el.files&&el.files[0];el.value="";if(!f)return;
   if(route.tab!=="compta"||!route.id){route={tab:"compta",id:"new",sub:null};draft=null;render()}
   if(!draft)render();const me=draft;toast("Photo en cours d'envoi…");
-  try{let blob;if(assetsApi){blob=await shrink(f,1800,0.82);const r=await assetsApi.upload(blob,{type:"image/jpeg"});me.photo={id:r.id}}else{blob=await shrink(f,1100,0.7);me.photo={data:await blobToData(blob)}}
+  try{let blob;if(f.type==="application/pdf"){if(f.size>9e6){toast("PDF trop lourd (9 Mo maximum).");return}blob=f;if(assetsApi){const r=await assetsApi.upload(f,{type:"application/pdf"});me.photo={id:r.id,pdf:true}}else{me.photo={data:await blobToData(f),pdf:true}}}
+    else if(assetsApi){blob=await shrink(f,2200,0.85);const r=await assetsApi.upload(blob,{type:"image/jpeg"});me.photo={id:r.id}}else{blob=await shrink(f,1100,0.7);me.photo={data:await blobToData(blob)}}
     lastScan={pid:me.id,blob};if(draft===me)rerender();await lirePiece(blob)}catch(err){toast("Photo refusée ("+(err&&(err.code||err.message)||"erreur")+").")}
 });
 main.addEventListener("change",async e=>{
@@ -1490,8 +1494,11 @@ main.addEventListener("click",async e=>{
       k.note=ks.map(m=>MOIS[m-1]+" : "+[...new Set(M[m].map(plNom))].join(", ")).join("\n");rerender();toast("Contrat pré-rempli avec le calendrier du jardin : indiquez le prix par passage.");break}
     case"cmois":route.sub=b.dataset.m;rerender();break;
     case"cback":go("compta",null,(draft&&draft.d||"").slice(0,7)||null);break;
-    case"relire":if(lastScan&&lastScan.pid===draft.id)await lirePiece(lastScan.blob);else if(draft.photo){try{const r=await fetch(pSrc(draft.photo));await lirePiece(await r.blob())}catch(err){toast("Photo illisible.")}}break;
-    case"savePiece":{if(!num(draft.ttc)){toast("Indiquez le montant TVAC.");break}const{_lecture,...pc}=draft;pc.ttc=String(num(pc.ttc));pc.tva=num(pc.tva);if(await save("pieces",pc,"Document enregistré.")){const ch=pc.chantierId;go("compta",null,(pc.d||"").slice(0,7));void ch}break}
+    case"relire":if(lastScan&&lastScan.pid===draft.id)await lirePiece(lastScan.blob,true);else if(draft.photo){try{const r=await fetch(pSrc(draft.photo));let b=await r.blob();if(draft.photo.pdf&&b.type!=="application/pdf")b=new Blob([b],{type:"application/pdf"});await lirePiece(b,true)}catch(err){toast("Photo illisible.")}}break;
+    case"ligneAdd":draft.lignes=draft.lignes||[];draft.lignes.push({des:"",q:1,pu:"",tva:num(draft.tva),tot:""});rerender();break;
+    case"ligneDel":(draft.lignes||[]).splice(+e.target.closest("[data-li]").dataset.li,1);rerender();break;
+    case"goCle":go("reglages");setTimeout(()=>{const k=document.getElementById("sa_cle");if(k){k.scrollIntoView({block:"center"});k.focus()}},300);break;
+    case"savePiece":{if(!num(draft.ttc)){toast("Indiquez le montant TVAC.");break}const{_lecture,_lu,...pc}=draft;pc.ttc=String(num(pc.ttc));pc.tva=num(pc.tva);if(pc.ht!==undefined&&pc.ht!=="")pc.ht=String(num(pc.ht));if(pc.tvaMt!==undefined&&pc.tvaMt!=="")pc.tvaMt=String(num(pc.tvaMt));if(pc.lignes)pc.lignes=pc.lignes.filter(l=>l.des||num(l.tot));if(await save("pieces",pc,"Document enregistré.")){const ch=pc.chantierId;go("compta",null,(pc.d||"").slice(0,7));void ch}break}
     case"delPiece":{if(b.dataset.sure!=="1"){b.dataset.sure="1";b.textContent="Confirmer : supprimer ce document";break}try{await store.remove("pieces",route.id);if(draft&&draft.photo&&draft.photo.id&&assetsApi){assetsApi.delete(draft.photo.id).catch(()=>{})}toast("Document supprimé.");go("compta")}catch(err){toast("Suppression refusée.")}break}
     case"newDevis":go("devis","new");break;
     case"newDecompte":go("decomptes","new");break;
@@ -1788,7 +1795,7 @@ main.addEventListener("click",e=>{const b=e.target.closest("[data-pour]");if(!b|
 /* ---------- Comptabilité : pièces scannées, mois, chantiers ---------- */
 let sampleApi=null,sampleImg=false;
 const PTYPES={achat:"Ticket / achat",facture:"Facture fournisseur",fixe:"Frais fixe (assurance, leasing, téléphone…)",autre:"Autre document"};
-const pHT=p=>num(p.ttc)/(1+num(p.tva??21)/100);
+const pHT=p=>p.ht!==undefined&&p.ht!==""&&num(p.ht)?num(p.ht):num(p.ttc)/(1+num(p.tva??21)/100);
 const pSrc=ph=>ph?(ph.id?__bsrc(ph.id):ph.data):"";
 const piecesDe=cid=>S.pieces.filter(p=>p.chantierId===cid);
 function moisDe(c){const ds=(c.heures||[]).map(h=>h.d).filter(Boolean).sort();return(c.date||ds[ds.length-1]||c.envoyeLe||c.factureLe||"").slice(0,7)}
@@ -1813,8 +1820,8 @@ function vCompta(){
   const m=route.sub||month();const k=compteMois(m);const lab=new Date(m+"-15T12:00:00").toLocaleDateString("fr-BE",{month:"long",year:"numeric"});
   const mv=n=>{const d=new Date(m+"-15T12:00:00");d.setMonth(d.getMonth()+n);return ymd(d).slice(0,7)};
   const y=m.slice(0,4);const chs=S.chantiers.filter(c=>(c.date||"").startsWith(y)||moisDe(c).startsWith(y)).map(c=>({c,b:benefice(c),pc:piecesDe(c.id).length})).filter(x=>x.b.recette||x.b.couts).sort((a,b)=>(b.c.date||"").localeCompare(a.c.date||""));
-  const scanBtn=`<label class="btn filebtn" style="flex:1">📷 Scanner un ticket ou une facture<input type="file" accept="image/*" capture="environment" data-scan="1" aria-label="Photographier un document"></label><label class="btn alt filebtn">🖼️ Depuis la galerie<input type="file" accept="image/*" data-scan="1" aria-label="Choisir une photo de document"></label>`;
-  return `<h1>Comptabilité</h1><p class="small">Photographiez chaque ticket ou facture : ${sampleImg?"Claude lit la date, le fournisseur et le montant, ":""}vous choisissez le chantier ou « frais généraux ».</p>
+  const scanBtn=`<label class="btn filebtn" style="flex:1">📷 Scanner un ticket ou une facture<input type="file" accept="image/*" capture="environment" data-scan="1" aria-label="Photographier un document"></label><label class="btn alt filebtn">🖼️ Photo ou PDF<input type="file" accept="image/*,application/pdf" data-scan="1" aria-label="Choisir une photo ou un PDF"></label>`;
+  return `<h1>Comptabilité</h1><p class="small">Photographiez chaque ticket ou facture : ${sampleImg?"Claude lit tout (fournisseur, numéro, date, lignes, HTVA, TVA, TVAC), ":""}vous choisissez le chantier ou « frais généraux ».</p>${sampleImg?"":cleManque()}
   <div class="btns">${assetsApi||!online?scanBtn:`<span class="small">Photos indisponibles sur cet appareil.</span>`}<button class="btn alt" type="button" data-act="newPiece">✏️ Sans photo</button></div>
   <div class="row" style="margin-top:18px"><button class="btn alt" type="button" data-act="cmois" data-m="${mv(-1)}" aria-label="Mois précédent">‹</button><h2 style="margin:0;text-align:center">${esc(lab)}</h2><button class="btn alt" type="button" data-act="cmois" data-m="${mv(1)}" aria-label="Mois suivant">›</button></div>
   <div class="card" style="margin-top:10px"><div class="tot" style="margin-top:0">
@@ -1837,39 +1844,80 @@ function fPiece(){
   const chs=[...S.chantiers].sort((a,b)=>(b.date||"").localeCompare(a.date||"")).slice(0,60);const t=num(p.ttc),tv=num(p.tva);
   const c=p.chantierId&&S.chantiers.find(x=>x.id===p.chantierId);
   return `<button class="back" type="button" data-act="cback">‹ Comptabilité</button><h1>${route.id==="new"?"Nouveau document":esc(p.fournisseur||"Document")}</h1>
-  ${p.photo?`<a href="${esc(pSrc(p.photo))}" target="_blank" rel="noopener"><img src="${esc(pSrc(p.photo))}" alt="Photo du document" style="max-height:260px;border-radius:12px;display:block;margin:8px 0"></a>`:""}
-  ${!p.photo&&(assetsApi||!online)?`<div class="btns" style="margin-top:4px"><label class="btn filebtn">📷 Photographier le document<input type="file" accept="image/*" capture="environment" data-scan="1" aria-label="Photographier le document"></label><label class="btn alt filebtn">🖼️ Galerie<input type="file" accept="image/*" data-scan="1" aria-label="Choisir une photo"></label></div>`:""}
-  ${p._lecture?`<div class="banner" style="background:var(--info-bg);color:var(--fg)">🔎 Claude lit le document…</div>`:""}
+  ${p.photo?(p.photo.pdf?`<a class="btn alt" href="${esc(pSrc(p.photo))}" target="_blank" rel="noopener" style="margin:8px 0">📄 Voir le PDF de la facture</a>`:`<a href="${esc(pSrc(p.photo))}" target="_blank" rel="noopener"><img src="${esc(pSrc(p.photo))}" alt="Photo du document" style="max-height:260px;border-radius:12px;display:block;margin:8px 0"></a>`):""}
+  ${p.photo&&!sampleImg?cleManque():""}
+  ${!p.photo&&(assetsApi||!online)?`<div class="btns" style="margin-top:4px"><label class="btn filebtn">📷 Photographier le document<input type="file" accept="image/*" capture="environment" data-scan="1" aria-label="Photographier le document"></label><label class="btn alt filebtn">🖼️ Photo ou PDF<input type="file" accept="image/*,application/pdf" data-scan="1" aria-label="Choisir une photo ou un PDF"></label></div>`:""}
+  ${p._lecture?`<div class="banner" style="background:var(--info-bg);color:var(--fg)">🔎 Claude lit la facture (10 à 30 secondes)…</div>`:""}
+  ${p._lu?`<div class="banner" style="background:var(--ok-bg,var(--info-bg));color:var(--fg)">✅ Facture lue : ${esc(p._lu)}. Vérifiez puis choisissez le chantier.</div>`:""}
   ${p.photo&&sampleImg?`<div class="btns" style="margin-top:0"><button class="btn alt" type="button" data-act="relire">🔎 Relire le document avec Claude</button></div>`:""}
   <div class="grid2"><div><label for="p_d">Date</label><input id="p_d" type="date" data-f="d" value="${esc(p.d)}"></div><div><label for="p_type">Type</label><select id="p_type" data-f="type">${Object.entries(PTYPES).map(([k,v])=>`<option value="${k}" ${p.type===k?"selected":""}>${esc(v)}</option>`).join("")}</select></div></div>
   <label for="p_f">Fournisseur / magasin</label><input id="p_f" data-f="fournisseur" value="${esc(p.fournisseur)}" placeholder="Ex. Brico, Total, Vanpachtenbeke">
+  <div class="grid2"><div><label for="p_num">N° de facture / ticket</label><input id="p_num" data-f="numero" value="${esc(p.numero||"")}"></div><div><label for="p_tvaf">N° TVA du fournisseur</label><input id="p_tvaf" data-f="tvaFourn" value="${esc(p.tvaFourn||"")}" placeholder="BE0…"></div></div>
   <label for="p_l">Détail</label><input id="p_l" data-f="lib" value="${esc(p.lib)}" placeholder="Ex. Huile terrasse 5 L">
   <label for="p_cat">Catégorie</label><select id="p_cat" data-f="cat">${FRAIS.map(x=>`<option ${p.cat===x?"selected":""}>${x}</option>`).join("")}</select>
-  <div class="grid2"><div><label for="p_ttc">Montant TVAC (€)</label><input id="p_ttc" inputmode="decimal" data-f="ttc" value="${esc(p.ttc)}"></div><div><label for="p_tva">TVA</label><select id="p_tva" data-f="tva">${[21,6,0].map(v=>`<option value="${v}" ${tv===v?"selected":""}>${v} %</option>`).join("")}</select></div></div>
-  <p class="small" id="p_ht" style="margin-top:6px">${t?`HTVA ${eur(t/(1+tv/100))} · TVA ${eur(t-t/(1+tv/100))}`:""}</p>
+  <div class="grid2"><div><label for="p_ttc">Montant TVAC (€)</label><input id="p_ttc" inputmode="decimal" data-f="ttc" value="${esc(p.ttc)}"></div><div><label for="p_tva">TVA</label><select id="p_tva" data-f="tva">${[21,12,6,0].map(v=>`<option value="${v}" ${tv===v?"selected":""}>${v} %</option>`).join("")}</select></div></div>
+  <div class="grid2"><div><label for="p_htv">Total HTVA (€)</label><input id="p_htv" inputmode="decimal" data-f="ht" value="${esc(p.ht??"")}" placeholder="${t?esc(String(Math.round(t/(1+tv/100)*100)/100)):"calculé"}"></div><div><label for="p_tvm">Montant TVA (€)</label><input id="p_tvm" inputmode="decimal" data-f="tvaMt" value="${esc(p.tvaMt??"")}" placeholder="${t?esc(String(Math.round((t-t/(1+tv/100))*100)/100)):""}"></div></div>
+  <p class="small" id="p_ht" style="margin-top:6px">${t?(p.ht!==undefined&&p.ht!==""?`HTVA ${eur(num(p.ht))} · TVA ${eur(t-num(p.ht))} (montants de la facture)`:`HTVA ${eur(t/(1+tv/100))} · TVA ${eur(t-t/(1+tv/100))}`):""}</p>
+  ${(p.tvaDetail||[]).length>1?`<p class="small" style="margin-top:0">TVA par taux : ${p.tvaDetail.map(v=>`${num(v.taux)} % sur ${eur(num(v.base))} = ${eur(num(v.tva))}`).join(" · ")}</p>`:""}
+  <h2 style="margin-top:14px">🧾 Lignes de la facture (${(p.lignes||[]).length})</h2>
+  ${(p.lignes||[]).length?`<div class="card" style="padding:8px">${p.lignes.map((l,i)=>`<div data-li="${i}" style="display:grid;grid-template-columns:1fr auto;gap:6px;padding:6px 0;${i?"border-top:1px solid var(--line)":""}"><input aria-label="Désignation" data-pl="${i}" data-plf="des" value="${esc(l.des||"")}" placeholder="Désignation"><button class="btn alt" type="button" data-act="ligneDel" aria-label="Supprimer la ligne" style="min-height:0;padding:6px 10px">×</button><div style="grid-column:1/3;display:grid;grid-template-columns:repeat(4,1fr);gap:6px"><input aria-label="Quantité" inputmode="decimal" data-pl="${i}" data-plf="q" value="${esc(l.q??"")}" placeholder="Qté"><input aria-label="Prix unitaire HTVA" inputmode="decimal" data-pl="${i}" data-plf="pu" value="${esc(l.pu??"")}" placeholder="P.U. HTVA"><input aria-label="TVA %" inputmode="decimal" data-pl="${i}" data-plf="tva" value="${esc(l.tva??"")}" placeholder="TVA %"><input aria-label="Total HTVA" inputmode="decimal" data-pl="${i}" data-plf="tot" value="${esc(l.tot??"")}" placeholder="Total HTVA"></div></div>`).join("")}</div>`:`<p class="small">${p.photo&&sampleImg?"Les lignes sont remplies automatiquement à la lecture.":"Aucune ligne détaillée."}</p>`}
+  <div class="btns" style="margin-top:0"><button class="btn alt" type="button" data-act="ligneAdd">+ Ligne</button></div>
+  <div class="grid2"><div><label for="p_ech">À payer avant le</label><input id="p_ech" type="date" data-f="echeance" value="${esc(p.echeance||"")}"></div><div><label for="p_pay">Paiement</label><select id="p_pay" data-f="paye"><option value="" ${!p.paye?"selected":""}>—</option><option value="paye" ${p.paye==="paye"?"selected":""}>Déjà payée</option><option value="apayer" ${p.paye==="apayer"?"selected":""}>À payer</option></select></div></div>
+  <div class="grid2"><div><label for="p_iban">IBAN du fournisseur</label><input id="p_iban" data-f="iban" value="${esc(p.iban||"")}"></div><div><label for="p_com">Communication</label><input id="p_com" data-f="communication" value="${esc(p.communication||"")}" placeholder="+++…+++"></div></div>
   <label for="p_ch">Chantier</label><select id="p_ch" data-f="chantierId"><option value="">Frais généraux (pas de chantier)</option>${chs.map(x=>`<option value="${x.id}" ${p.chantierId===x.id?"selected":""}>${esc((x.titre||x.type||"Chantier")+" · "+cname(x.clientId)+" · "+fdate(x.date))}</option>`).join("")}</select>
   ${c&&isRegie(c)?`<label style="display:flex;gap:8px;align-items:center;color:var(--fg);font-weight:400"><input type="checkbox" data-f="refact" ${p.refact?"checked":""} style="width:auto;min-height:0"> Refacturer au client sur le décompte</label>`:""}
   <label style="display:flex;gap:8px;align-items:center;color:var(--fg);font-weight:400"><input type="checkbox" data-f="smart" ${p.smart?"checked":""} style="width:auto;min-height:0"> Déclaré chez Smart (note de frais)</label>
   <label for="p_n">Note</label><textarea id="p_n" data-f="note">${esc(p.note||"")}</textarea>
   <div class="btns"><button class="btn" type="button" data-act="savePiece">Enregistrer</button>${route.id!=="new"?`<button class="btn danger" type="button" data-act="delPiece">Supprimer</button>`:""}</div>`;
 }
-async function lirePiece(blob){
-  if(!sampleApi||!sampleImg||!draft||!blob)return;
-  const me=draft;me._lecture=true;rerender();
+function cleManque(){return`<div class="card" style="border:2px solid var(--lime);margin:8px 0"><b>🔑 Lecture automatique des factures désactivée</b><p class="small" style="margin:4px 0 8px">Pour que l'app remplisse tout seule le fournisseur, le numéro, la date, les lignes et les montants, ajoutez une fois votre clé Claude dans Réglages (environ 1 à 2 centimes par facture).</p><div class="btns" style="margin:0"><button class="btn" type="button" data-act="goCle">Ajouter ma clé Claude</button></div></div>`}
+const r2=x=>{const n=num(x);return n?String(Math.round(n*100)/100):""};
+async function lirePiece(blob,force){
+  if(!draft||!blob)return;
+  if(!sampleApi||!sampleImg){toast("Lecture automatique désactivée : ajoutez votre clé Claude dans Réglages.");return}
+  const me=draft;me._lecture=true;delete me._lu;rerender();
   try{
-    const r=await sampleApi.json(`Tu lis la photo d'un document comptable (ticket de caisse, facture fournisseur, ticket de pesée de décharge, carburant…) pour une petite entreprise belge de jardinage et petits travaux. Réponds UNIQUEMENT par un objet JSON :
-{"date":"AAAA-MM-JJ ou vide","fournisseur":"nom du magasin ou de la société","detail":"ce qui a été acheté, très court","ttc":nombre total TVA comprise en euros,"tva":21 ou 6 ou 0,"categorie":une valeur parmi ${JSON.stringify(FRAIS)},"type":"achat" ou "facture" ou "fixe" ou "autre"}
-Règles : carburant diesel/essence pour véhicule → "Carburant camionnette" ; essence pour machines ou mélange 2 temps → "Essence machines" ; décharge, parc à conteneurs, pesée → "Décharge". Si une valeur est illisible, mets "" (ou 0 pour ttc).`,{images:[blob],modelTier:"quick",cache:false});
+    const r=await sampleApi.json(`Tu lis un document comptable (photo ou PDF : ticket de caisse, facture fournisseur, ticket de pesée de décharge, carburant, abonnement…) reçu par CŌNE, petite entreprise belge de jardinage et petits travaux. Recopie TOUT ce qui est lisible, fidèlement, sans rien inventer. Réponds UNIQUEMENT par un objet JSON :
+{"date":"AAAA-MM-JJ (date de la facture) ou vide",
+"fournisseur":"nom commercial du magasin ou de la société",
+"tva_fournisseur":"n° TVA / BCE du fournisseur (ex. BE0123456789) ou vide",
+"numero":"n° de facture ou de ticket ou vide",
+"echeance":"AAAA-MM-JJ date limite de paiement ou vide",
+"paiement":"paye" si le document montre qu'il est déjà réglé (ticket de caisse, payé par carte, cash, Bancontact) ou "apayer" si c'est une facture à virer ou "",
+"iban":"IBAN du fournisseur pour le virement ou vide",
+"communication":"communication structurée (+++xxx/xxxx/xxxxx+++) ou libre à indiquer au virement, ou vide",
+"detail":"résumé très court de ce qui a été acheté",
+"lignes":[{"des":"désignation","q":quantité,"pu":prix unitaire HTVA,"tva":taux de TVA en %,"tot":total de la ligne HTVA}],
+"total_htva":nombre,"total_tva":nombre,"total_ttc":nombre total à payer TVA comprise,
+"ventilation_tva":[{"taux":21,"base":montant HTVA,"tva":montant TVA}],
+"tva":taux principal 21, 12, 6 ou 0,
+"categorie":une valeur parmi ${JSON.stringify(FRAIS)},
+"type":"achat" (ticket de caisse) ou "facture" (facture fournisseur) ou "fixe" (assurance, leasing, téléphone, abonnement) ou "autre"}
+Règles : montants en euros avec un point décimal, sans symbole. Si le ticket n'affiche que des prix TVAC par ligne, calcule le HTVA de la ligne avec son taux. Toutes les lignes, dans l'ordre (maximum 60). Carburant diesel/essence pour véhicule → "Carburant camionnette" ; essence pour machines ou mélange 2 temps → "Essence machines" ; décharge, parc à conteneurs, pesée, déchets verts → "Décharge" ; location de machine → "Location". Valeur illisible : "" (ou 0 pour un montant).`,{images:[blob],maxTokens:12000,cache:false});
     if(r&&typeof r==="object"){
+      const set=(k,v)=>{if(v===undefined||v===null||v==="")return;if(force||me[k]===undefined||me[k]===""||me[k]===null)me[k]=v};
       if(/^\d{4}-\d{2}-\d{2}$/.test(r.date||""))me.d=r.date;
-      if(r.fournisseur&&!me.fournisseur)me.fournisseur=String(r.fournisseur).slice(0,80);
-      if(r.detail&&!me.lib)me.lib=String(r.detail).slice(0,120);
-      if(num(r.ttc)&&!num(me.ttc))me.ttc=String(Math.round(num(r.ttc)*100)/100);
-      if([21,6,0].includes(num(r.tva)))me.tva=num(r.tva);
+      set("fournisseur",r.fournisseur&&String(r.fournisseur).slice(0,80));
+      set("lib",r.detail&&String(r.detail).slice(0,120));
+      set("numero",r.numero&&String(r.numero).slice(0,40));
+      set("tvaFourn",r.tva_fournisseur&&String(r.tva_fournisseur).slice(0,30));
+      if(/^\d{4}-\d{2}-\d{2}$/.test(r.echeance||""))set("echeance",r.echeance);
+      if(r.paiement==="paye"||r.paiement==="apayer")set("paye",r.paiement);
+      set("iban",r.iban&&String(r.iban).replace(/\s+/g," ").slice(0,42));
+      set("communication",r.communication&&String(r.communication).slice(0,60));
+      const ttc=num(r.total_ttc),ht=num(r.total_htva),tvm=num(r.total_tva);
+      if(ttc&&(force||!num(me.ttc)))me.ttc=r2(ttc);
+      if(ht&&(force||!me.ht))me.ht=r2(ht);else if(ttc&&tvm&&(force||!me.ht))me.ht=r2(ttc-tvm);
+      if(tvm&&(force||!me.tvaMt))me.tvaMt=r2(tvm);else if(ttc&&ht&&(force||!me.tvaMt))me.tvaMt=r2(ttc-ht);
+      const tx=num(r.tva);if([21,12,6,0].includes(tx)&&(r.tva!==""))me.tva=tx;
+      if(Array.isArray(r.ventilation_tva)&&r.ventilation_tva.length)me.tvaDetail=r.ventilation_tva.slice(0,6).map(v=>({taux:num(v.taux),base:r2(v.base),tva:r2(v.tva)}));
+      if(Array.isArray(r.lignes)&&r.lignes.length&&(force||!(me.lignes||[]).length))me.lignes=r.lignes.slice(0,60).map(l=>({des:String(l.des||"").slice(0,140),q:num(l.q)?String(num(l.q)):"",pu:r2(l.pu),tva:l.tva===""||l.tva==null?"":String(num(l.tva)),tot:r2(l.tot)}));
       if(FRAIS.includes(r.categorie))me.cat=r.categorie;
       if(PTYPES[r.type])me.type=r.type;
-      toast("Document lu : vérifiez le montant et choisissez le chantier.")}
-  }catch(e){toast(e&&e.code==="not_granted"?"Lecture automatique refusée : remplissez à la main.":"Lecture impossible : remplissez à la main.")}
+      const nL=(me.lignes||[]).length;
+      me._lu=[me.fournisseur,me.numero&&"n° "+me.numero,num(me.ttc)&&eur(num(me.ttc))+" TVAC",nL&&nL+" ligne"+(nL>1?"s":"")].filter(Boolean).join(" · ");
+      toast("Facture lue : vérifiez les montants et choisissez le chantier.")}
+  }catch(e){const c=e&&e.code;toast(c==="cle_invalide"?"Clé Claude refusée : vérifiez-la dans Réglages.":c==="credit"?"Plus de crédit sur votre compte Claude : rechargez-le sur platform.claude.com.":c==="network"?"Pas de réseau : réessayez avec « Relire ».":c==="surcharge"||c==="rate_limited"?"Claude est occupé : réessayez dans une minute avec « Relire ».":c==="trop_gros"?"Document trop lourd pour la lecture.":c==="parse"?"Lecture incomplète : touchez « Relire ».":"Lecture impossible ("+(e&&e.message||"erreur")+") : remplissez à la main.")}
   delete me._lecture;if(draft===me)rerender();
 }
 /* ---------- Plantes : scanner, identifier, maladies, taille (Claude regarde les photos) ---------- */
