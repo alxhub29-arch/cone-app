@@ -1461,7 +1461,9 @@ main.addEventListener("click",async e=>{
     draft.photos.splice(i,1);if(route.id!=="new"){if(await save(route.tab==="notes"?"notes":"chantiers",draft,"Photo supprimée."))rerender()}else rerender();return}
   if(b.dataset.mode){draft.mode=b.dataset.mode;(draft.frais||[]).forEach(f=>{if(draft.mode==="devis")f.refact=false});rerender();return}
   if(b.dataset.addl!==undefined){const x=S.cfg.catalogue[+b.dataset.addl];if(x){draft.lignes.push({n:x.n,q:1,p:x.p});rerender()}return}
-  if(b.dataset.job){draft.type=b.dataset.job;draft.kit=[...(S.cfg.kits[b.dataset.job]||[])];if(!draft.titre)draft.titre=b.dataset.job;if(!(draft.checklist||[]).some(x=>x.done))draft.checklist=(CHECK[b.dataset.job]||[]).map(t=>({t,done:false}));rerender();return}
+  if(b.dataset.job){const j=b.dataset.job,av=draft.type;draft.type=j;draft.kit=[...(S.cfg.kits[j]||[])];if(!draft.titre||(av&&draft.titre.trim().toLowerCase()===av.toLowerCase()))draft.titre=j;if(!(draft.checklist||[]).some(x=>x.done))draft.checklist=(CHECK[j]||[]).map(t=>({t,done:false}));rerender();
+    /* chantier existant : le type est enregistré tout de suite (avant, il fallait descendre jusqu'à « Enregistrer ») */
+    if(route.id&&route.id!=="new"){const o=S.chantiers.find(x=>x.id===draft.id);if(o&&o.type!==j){const n={...o,type:j,titre:draft.titre,kit:draft.kit,checklist:draft.checklist};save("chantiers",n,"Type de travail : "+j+" ✓")}}return}
   if(b.dataset.ktype){draft.type=b.dataset.ktype;rerender();return}
   if(b.dataset.chk){const x=draft.checklist[+b.dataset.chk];x.done=!x.done;rerender();return}
   if(b.dataset.adel){draft[b.dataset.adel].splice(+b.dataset.i,1);rerender();return}
