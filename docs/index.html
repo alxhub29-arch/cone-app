@@ -315,6 +315,17 @@ header{color:#142000;text-shadow:none}
 .sv-body{flex:1;min-width:0}
 .sv-thumb{flex:none;width:56px;height:56px;border-radius:16px;object-fit:cover;background:var(--chip);border:1px solid var(--line)}
 </style>
+<style id="cn-categories">
+.card.cat{position:relative;overflow:hidden;padding-left:20px}
+.card.cat::before{content:"";position:absolute;left:0;top:0;bottom:0;width:6px;background:var(--cat);box-shadow:0 0 14px var(--cat)}
+.card.cat::after{content:"";position:absolute;inset:0;pointer-events:none;background:linear-gradient(100deg,color-mix(in srgb,var(--cat) 20%,transparent),transparent 60%)}
+.card.cat>*{position:relative;z-index:1}
+.catp{display:inline-flex;align-items:center;gap:4px;font-size:12px;font-weight:700;padding:2px 9px 2px 7px;border-radius:99px;margin-bottom:5px;background:color-mix(in srgb,var(--cat) 26%,transparent);border:1px solid color-mix(in srgb,var(--cat) 55%,transparent);color:var(--fg)}
+.catf{display:flex;gap:6px;overflow-x:auto;padding:2px 0 6px;margin-top:10px;scrollbar-width:none}
+.catf::-webkit-scrollbar{display:none}
+.catf button{flex:0 0 auto;font:inherit;font-size:13px;font-weight:600;color:var(--fg);padding:7px 12px;border-radius:99px;border:1px solid color-mix(in srgb,var(--cat,#9ca3af) 60%,transparent);background:color-mix(in srgb,var(--cat,#9ca3af) 14%,transparent);cursor:pointer}
+.catf button.on{background:var(--cat,#e8ff7a);color:#111;border-color:transparent}
+</style>
 </head>
 <body>
 <header><div class="hd">
@@ -792,6 +803,7 @@ function majStatutPaie(c){const P=c.paiements||[];if(!P.length)return;const du=a
   else if(c.statut==="payé"&&recu<du-0.005){c.statut=c.envoyeLe?"décompte envoyé":"terminé";delete c.payeLe}}
 const sansPaie=c=>!!c.decompteST||client(c.clientId)?.type==="sous-traitance";
 const EMO=[[/déchets verts|évacuation|décharge/i,"🍂"],[/haie|taill/i,"🌿"],[/élag|abatt|arbre|thuya|figuier|branche/i,"🌳"],[/tonte|gazon|pelouse/i,"🌱"],[/feuille|ramass|souffl/i,"🍂"],[/plant|fleur|massif|parterre|semis/i,"🌷"],[/désherb|mauvaises herbes|jardin/i,"🌾"],[/remorque/i,"🚛"],[/déplacement|transport|trajet/i,"🚐"],[/kärcher|karcher|nettoy|haute pression|démouss/i,"💧"],[/toit|gouttière|corniche/i,"🏠"],[/terrasse|dalle|pavé|klinker/i,"🧱"],[/peint|peinture|enduit/i,"🎨"],[/ponç|sabl|bois|huil|lasur|vernis|boiserie/i,"🪵"],[/scie|coupe|découp|montage|placement|répar/i,"🪚"],[/déménag/i,"📦"],[/terre|terreau|bêch|creus/i,"🪴"],[/clôture|barrière|grillage/i,"🚧"]];
+const CAT_COL={Jardin:"#4ade80",Haies:"#a3e635","Élagage":"#d6a35c",Terrasse:"#60a5fa",Toiture:"#f87171",Peinture:"#c084fc",Boiseries:"#fb923c"};const catOf=c=>CAT_COL[c.type]?c.type:"Autre";const catCol=k=>CAT_COL[k]||"#9ca3af";let catFiltre="";
 const JOB_EMO={Terrasse:"🧱",Toiture:"🏠",Haies:"🌿","Élagage":"🌳",Jardin:"🌱",Peinture:"🎨",Boiseries:"🪵"};
 function emos(txt,max){const o=[];EMO.forEach(([re,e])=>{if(re.test(txt||"")&&!o.includes(e))o.push(e)});return o.slice(0,max||3).join("")}
 const emo1=(txt,def)=>emos(txt,1)||def||"";
@@ -1008,14 +1020,19 @@ function fClient(){
 /* ---------- Chantiers ---------- */
 function cardChantier(c){
   const st=c.statut==="payé"?"p-ok":c.statut==="décompte envoyé"||c.statut==="terminé"?"p-warn":c.statut==="en cours"?"p-warn":"";
-  return `<button class="card" type="button" data-open="chantiers:${c.id}"><div class="row"><h3>${esc(c.titre||c.type)}</h3><span class="pill ${st}">${esc(c.statut)}</span></div><div class="small">${esc(cname(c.clientId))} · ${fdate(c.date)}${c.dateFin&&c.dateFin>(c.date||"")?" → "+fdate(c.dateFin):""}${(()=>{const m=isRegie(c)?regieTotals(c).ht:devisHT(c);return m?` · <b class="num" style="color:var(--fg)">${eur(m)} HTVA</b>`:""})()}${c.kit&&c.kit.length?" · "+c.kit.length+" machines":""}${(()=>{if(sansPaie(c))return"";const e=encaisse(c);return(e.partiel?` · <b style="color:var(--warn)">acompte ${eur(e.recu)}, reste ${eur(e.reste)}</b>`:"")+(e.pourb?` · 🙏 ${eur(e.pourb)}`:"")})()}</div></button>`;
+  const ck=catOf(c);
+  return `<button class="card cat" style="--cat:${catCol(ck)}" type="button" data-open="chantiers:${c.id}"><span class="catp">${JOB_EMO[ck]||"🔧"} ${esc(ck)}</span><div class="row"><h3>${esc(c.titre||c.type)}</h3><span class="pill ${st}">${esc(c.statut)}</span></div><div class="small">${esc(cname(c.clientId))} · ${fdate(c.date)}${c.dateFin&&c.dateFin>(c.date||"")?" → "+fdate(c.dateFin):""}${(()=>{const m=isRegie(c)?regieTotals(c).ht:devisHT(c);return m?` · <b class="num" style="color:var(--fg)">${eur(m)} HTVA</b>`:""})()}${c.kit&&c.kit.length?" · "+c.kit.length+" machines":""}${(()=>{if(sansPaie(c))return"";const e=encaisse(c);return(e.partiel?` · <b style="color:var(--warn)">acompte ${eur(e.recu)}, reste ${eur(e.reste)}</b>`:"")+(e.pourb?` · 🙏 ${eur(e.pourb)}`:"")})()}</div></button>`;
 }
 function vChantiers(){
   if(route.id)return fChantier();
-  const list=[...S.chantiers].sort((a,b)=>(b.date||"").localeCompare(a.date||""));
+  const all=[...S.chantiers].sort((a,b)=>(b.date||"").localeCompare(a.date||""));
+  const cnt={};all.forEach(c=>{const k=catOf(c);cnt[k]=(cnt[k]||0)+1});
+  const ordre=[...Object.keys(CAT_COL),"Autre"].filter(k=>cnt[k]);if(catFiltre&&!cnt[catFiltre])catFiltre="";
+  const list=catFiltre?all.filter(c=>catOf(c)===catFiltre):all;
+  const filtres=ordre.length>1?`<div class="catf" role="group" aria-label="Filtrer par catégorie"><button type="button" class="${catFiltre?"":"on"}" aria-pressed="${!catFiltre}" data-catf="">Tous (${all.length})</button>${ordre.map(k=>`<button type="button" style="--cat:${catCol(k)}" class="${catFiltre===k?"on":""}" aria-pressed="${catFiltre===k}" data-catf="${esc(k)}">${JOB_EMO[k]||"🔧"} ${esc(k)} (${cnt[k]})</button>`).join("")}</div>`:"";
   return `<div class="row"><h1>Chantiers</h1><button class="btn" type="button" data-act="newChantier">+ Chantier</button></div>
   <div class="btns" style="margin-top:6px"><button class="btn alt" type="button" data-tabgo="contrats">Contrats d'entretien (${S.contrats.length})</button></div>
-  <div style="margin-top:12px">${list.length?list.map(cardChantier).join(""):`<div class="empty">Aucun chantier. Créez le premier en 30 secondes.</div>`}</div>`;
+  ${filtres}<div style="margin-top:12px">${list.length?list.map(cardChantier).join(""):`<div class="empty">Aucun chantier. Créez le premier en 30 secondes.</div>`}</div>`;
 }
 function cardDecompte(c,top){const t=regieTotals(c);const fr=(c.frais||[]).reduce((s,f)=>s+num(f.montant),0);return`<h2>${top?"✅ Décompte prêt à envoyer":"Décompte à envoyer"}</h2>
   <div class="card">
@@ -1449,6 +1466,7 @@ main.addEventListener("change",async e=>{
 });
 main.addEventListener("toggle",e=>{const d=e.target;if(d.dataset&&d.dataset.sec)openSec[d.dataset.sec]=d.open},true);
 main.addEventListener("click",async e=>{
+  {const cf=e.target.closest("[data-catf]");if(cf&&route.tab==="chantiers"&&!route.id){catFiltre=cf.dataset.catf;rerender();return}}
   const b=e.target.closest("button");if(!b)return;
   if(b.dataset.open){const[t,id]=b.dataset.open.split(":");go(t,id);return}
   if(b.dataset.tabgo){go(b.dataset.tabgo);return}
