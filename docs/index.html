@@ -320,6 +320,19 @@ header{color:#142000;text-shadow:none}
 .card.cat::before{content:"";position:absolute;left:0;top:0;bottom:0;width:6px;background:var(--cat);box-shadow:0 0 14px var(--cat)}
 .card.cat::after{content:"";position:absolute;inset:0;pointer-events:none;background:linear-gradient(100deg,color-mix(in srgb,var(--cat) 20%,transparent),transparent 60%)}
 .card.cat>*{position:relative;z-index:1}
+.stpick{cursor:pointer;position:relative;-webkit-tap-highlight-color:transparent}
+.stpick::after{content:"";position:absolute;inset:-12px -10px}
+.stpick:active{transform:scale(.94)}
+#stSheet{position:fixed;inset:0;z-index:999;display:flex;align-items:flex-end;justify-content:center;background:rgba(0,0,0,.45);opacity:0;transition:opacity .18s}
+#stSheet.on{opacity:1}
+#stSheet .sh{width:100%;max-width:520px;margin:0 8px calc(8px + env(safe-area-inset-bottom));padding:14px 14px 10px;border-radius:26px;background:rgba(22,28,18,.92);backdrop-filter:blur(26px) saturate(180%);-webkit-backdrop-filter:blur(26px) saturate(180%);border:1px solid rgba(255,255,255,.12);box-shadow:0 20px 50px rgba(0,0,0,.5);transform:translateY(30px);transition:transform .22s cubic-bezier(.2,1.3,.4,1);color:#f2f6ea}
+#stSheet.on .sh{transform:none}
+#stSheet h4{margin:2px 4px 10px;font-size:14px;font-weight:600;opacity:.8}
+#stSheet .sto{display:flex;align-items:center;gap:10px;width:100%;min-height:50px;margin:0 0 6px;padding:0 16px;border-radius:16px;border:1px solid rgba(255,255,255,.1);background:rgba(255,255,255,.06);color:inherit;font:inherit;font-size:16px;font-weight:600;text-align:left}
+#stSheet .sto.cur{background:rgba(216,255,74,.16);border-color:rgba(216,255,74,.6)}
+#stSheet .sto .dot{width:12px;height:12px;border-radius:50%;flex:none}
+#stSheet .sto .ok{margin-left:auto;color:#d8ff4a}
+#stSheet .stx{width:100%;min-height:46px;margin-top:4px;border:0;background:none;color:inherit;font:inherit;font-size:15px;opacity:.75}
 .catp{display:inline-flex;align-items:center;gap:4px;font-size:12px;font-weight:700;padding:2px 9px 2px 7px;border-radius:99px;margin-bottom:5px;background:color-mix(in srgb,var(--cat) 26%,transparent);border:1px solid color-mix(in srgb,var(--cat) 55%,transparent);color:var(--fg)}
 .catf{display:flex;gap:6px;overflow-x:auto;padding:2px 0 6px;margin-top:10px;scrollbar-width:none}
 .catf::-webkit-scrollbar{display:none}
@@ -1021,7 +1034,7 @@ function fClient(){
 function cardChantier(c){
   const st=c.statut==="payé"?"p-ok":c.statut==="décompte envoyé"||c.statut==="terminé"?"p-warn":c.statut==="en cours"?"p-warn":"";
   const ck=catOf(c);
-  return `<button class="card cat" style="--cat:${catCol(ck)}" type="button" data-open="chantiers:${c.id}"><span class="catp">${JOB_EMO[ck]||"🔧"} ${esc(ck)}</span><div class="row"><h3>${esc(c.titre||c.type)}</h3><span class="pill ${st}">${esc(c.statut)}</span></div><div class="small">${esc(cname(c.clientId))} · ${fdate(c.date)}${c.dateFin&&c.dateFin>(c.date||"")?" → "+fdate(c.dateFin):""}${(()=>{const m=isRegie(c)?regieTotals(c).ht:devisHT(c);return m?` · <b class="num" style="color:var(--fg)">${eur(m)} HTVA</b>`:""})()}${c.kit&&c.kit.length?" · "+c.kit.length+" machines":""}${(()=>{if(sansPaie(c))return"";const e=encaisse(c);return(e.partiel?` · <b style="color:var(--warn)">acompte ${eur(e.recu)}, reste ${eur(e.reste)}</b>`:"")+(e.pourb?` · 🙏 ${eur(e.pourb)}`:"")})()}</div></button>`;
+  return `<button class="card cat" style="--cat:${catCol(ck)}" type="button" data-open="chantiers:${c.id}"><span class="catp">${JOB_EMO[ck]||"🔧"} ${esc(ck)}</span><div class="row"><h3>${esc(c.titre||c.type)}</h3><span class="pill ${st} stpick" role="button" tabindex="0" aria-label="Changer le statut" data-stpick="${c.id}">${esc(c.statut)} ▾</span></div><div class="small">${esc(cname(c.clientId))} · ${fdate(c.date)}${c.dateFin&&c.dateFin>(c.date||"")?" → "+fdate(c.dateFin):""}${(()=>{const m=isRegie(c)?regieTotals(c).ht:devisHT(c);return m?` · <b class="num" style="color:var(--fg)">${eur(m)} HTVA</b>`:""})()}${c.kit&&c.kit.length?" · "+c.kit.length+" machines":""}${(()=>{if(sansPaie(c))return"";const e=encaisse(c);return(e.partiel?` · <b style="color:var(--warn)">acompte ${eur(e.recu)}, reste ${eur(e.reste)}</b>`:"")+(e.pourb?` · 🙏 ${eur(e.pourb)}`:"")})()}</div></button>`;
 }
 function vChantiers(){
   if(route.id)return fChantier();
@@ -2383,8 +2396,27 @@ document.addEventListener("click",async e=>{
 });
 main.addEventListener("input",e=>{const el=e.target;if(!draft)return;if((el.id==="r_mis"||el.dataset.f==="dechets")&&(route.tab==="rapport"))rerender()});
 
+/* ---------- statut en un clic depuis la liste ---------- */
+const ST_DOT={"prévu":"#9aa3b2","en cours":"#ffb020","terminé":"#ff8a3d","décompte envoyé":"#4aa8ff","payé":"#3ddc84"};
+function closeStSheet(){const sh=document.getElementById("stSheet");if(!sh)return;sh.classList.remove("on");setTimeout(()=>sh.remove(),180)}
+function openStSheet(id){const c=S.chantiers.find(x=>x.id===id);if(!c)return;closeStSheet();
+  const sh=document.createElement("div");sh.id="stSheet";
+  sh.innerHTML=`<div class="sh" role="dialog" aria-label="Changer le statut"><h4>${esc(c.titre||c.type||"Chantier")} · ${esc(cname(c.clientId))}</h4>${CSTAT.map(s=>`<button type="button" class="sto${s===c.statut?" cur":""}" data-stset="${esc(s)}"><span class="dot" style="background:${ST_DOT[s]}"></span>${esc(s.charAt(0).toUpperCase()+s.slice(1))}${s===c.statut?'<span class="ok">✓</span>':""}</button>`).join("")}<button type="button" class="stx" data-stclose="1">Annuler</button></div>`;
+  sh.addEventListener("click",async e=>{if(e.target===sh||e.target.closest("[data-stclose]")){closeStSheet();return}
+    const b=e.target.closest("[data-stset]");if(!b)return;const v=b.dataset.stset;closeStSheet();if(v===c.statut)return;
+    const n=JSON.parse(JSON.stringify(c));n.statut=v;
+    if(v==="décompte envoyé"&&!n.envoyeLe)n.envoyeLe=today();
+    if(v==="payé"){const e2=encaisse(n);if(e2.partiel&&e2.reste>0)(n.paiements=n.paiements||[]).push({d:today(),m:String(+e2.reste.toFixed(2)),mode:"Virement"});if(!n.payeLe)n.payeLe=today();if(!n.envoyeLe&&isRegie(n))n.envoyeLe=today()}
+    else delete n.payeLe;
+    if(["prévu","en cours","terminé"].includes(v))delete n.envoyeLe;
+    if(await save("chantiers",n,"Statut : "+v+" ✓")){const i=S.chantiers.findIndex(x=>x.id===id);if(i>=0)S.chantiers[i]=n;rerender()}});
+  document.body.appendChild(sh);requestAnimationFrame(()=>sh.classList.add("on"))}
+main.addEventListener("click",e=>{const p=e.target.closest("[data-stpick]");if(!p)return;e.preventDefault();e.stopPropagation();openStSheet(p.dataset.stpick)},true);
+main.addEventListener("keydown",e=>{const p=e.target.closest&&e.target.closest("[data-stpick]");if(p&&(e.key==="Enter"||e.key===" ")){e.preventDefault();e.stopPropagation();openStSheet(p.dataset.stpick)}},true);
+
 boot();
 })();
+
 </script>
 
 </body>
