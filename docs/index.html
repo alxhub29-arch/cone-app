@@ -54,6 +54,21 @@ button.card{display:block;width:100%;text-align:left;font:inherit;color:inherit;
 .grid2{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
 .stat{background:var(--surface);border:1px solid var(--line);border-radius:14px;padding:12px 14px}
 .stat b{display:block;font-size:20px;font-family:var(--mono);font-variant-numeric:tabular-nums}
+/* page Statistiques */
+.stchart{padding-bottom:10px}
+.stbars{display:flex;align-items:flex-end;gap:4px;height:170px;padding-top:6px;border-bottom:1px solid var(--line)}
+.stb{flex:1 1 0;min-width:0;height:100%;display:flex;flex-direction:column;justify-content:flex-end;align-items:stretch;background:none;border:0;padding:0;cursor:pointer;position:relative;-webkit-tap-highlight-color:transparent;font:inherit;color:inherit}
+.stbv{display:block;width:100%;max-width:34px;margin:0 auto;border-radius:6px 6px 0 0;background:var(--lime,#B4F500);opacity:.75;transition:height .5s cubic-bezier(.2,.9,.3,1.2),opacity .2s;min-height:0}
+.stb.on .stbv,.stb:hover .stbv{opacity:1;box-shadow:0 0 0 2px var(--surface),0 0 14px rgba(216,255,74,.45)}
+.stbl{position:absolute;bottom:-20px;left:-4px;right:-4px;text-align:center;font-size:10px;letter-spacing:-.02em;color:var(--muted)}
+.stread{margin:28px 0 0;font-size:13.5px}
+.sth{margin:9px 0}.sth .row{font-size:14px;gap:8px}.sth .row>span:first-child{min-width:0;flex:1}.sth .row>.num{white-space:nowrap;flex:none}.sth .num small{color:var(--muted);font-size:12px;margin-left:4px}
+.sthb{height:8px;border-radius:99px;background:var(--chip);margin-top:4px;overflow:hidden}.sthb span{display:block;height:100%;border-radius:99px;transition:width .6s cubic-bezier(.2,.9,.3,1)}
+.stst{display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:8px}
+.ststi{display:flex;align-items:center;gap:8px;font-size:13.5px}.ststi i{width:10px;height:10px;border-radius:50%;flex:none}.ststi b{margin-left:auto;font-size:16px}
+.stlink{background:none;border:0;padding:0;font:inherit;color:var(--fg);cursor:pointer;text-align:left;text-decoration:underline;text-decoration-color:var(--line);text-underline-offset:3px}
+.sttab{width:100%;border-collapse:collapse;margin-top:10px;font-size:13.5px}.sttab th{text-align:left;font-weight:600;color:var(--muted);font-size:12px;padding:6px 4px;border-bottom:1px solid var(--line)}.sttab td{padding:6px 4px;border-bottom:1px solid var(--line)}.sttab td.num,.sttab th+th{text-align:right}
+:root[data-theme="dark"] .stbv{background:linear-gradient(180deg,#e8ff7a,#7bdc3a)}
 .pill{font-size:11px;font-weight:600;padding:2px 9px;border-radius:99px;white-space:nowrap;background:var(--info-bg);color:var(--fg)}
 .row>.pill{white-space:normal;text-align:center;max-width:55%;line-height:1.3} main{overflow-x:clip}
 .p-ok{background:var(--ok-bg);color:var(--ok)} .p-warn{background:var(--warn-bg);color:var(--warn)} .p-bad{background:var(--bad-bg);color:var(--bad)}
@@ -916,7 +931,7 @@ function render(){
   m.dataset.form=draft?route.tab+":"+(route.id||""):"";
 }
 
-const VIEWS={get accueil(){return vAccueil},get clients(){return vClients},get chantiers(){return vChantiers},get devis(){return vDevis},get decomptes(){return vDecomptes},get reglages(){return vReglages},get contrats(){return vContrats},get missions(){return vMissions},get rapport(){return vRapport},get mesrapports(){return vMesRapports},get rapports(){return vRapports},get smart(){return vSmart},get compta(){return vCompta},get notes(){return vNotes},get paieouv(){return vPaieOuv},get plantes(){return vPlantes}};
+const VIEWS={get accueil(){return vAccueil},get clients(){return vClients},get chantiers(){return vChantiers},get devis(){return vDevis},get decomptes(){return vDecomptes},get reglages(){return vReglages},get contrats(){return vContrats},get missions(){return vMissions},get rapport(){return vRapport},get mesrapports(){return vMesRapports},get rapports(){return vRapports},get smart(){return vSmart},get compta(){return vCompta},get notes(){return vNotes},get paieouv(){return vPaieOuv},get plantes(){return vPlantes},get stats(){return vStats}};
 /* ---------- Accueil ---------- */
 function vAccueil(){
   const mois=month();
@@ -962,14 +977,92 @@ function vAccueil(){
   ${soon.length?soon.map(cardChantier).join(""):`<div class="card empty">Aucun chantier prévu.<div class="btns" style="justify-content:center"><button class="btn" type="button" data-act="newChantier">Nouveau chantier</button></div></div>`}
   <h2>Devis en attente de réponse</h2>
   ${attente.length?attente.map(cardDevis).join(""):`<p class="small">Aucun devis envoyé en attente.</p>`}
-  <h2>Année ${y}</h2>
+  <div class="row" style="margin-top:22px"><h2 style="margin:0">Année ${y}</h2><button class="chip on" type="button" data-tabgo="stats">📊 Statistiques ›</button></div><div style="height:8px"></div>
   <div class="grid2">
     <div class="stat"><span class="small">Chiffre d'affaires HTVA</span><b>${eur(caReg+caDev+caDec)}</b><span class="small">Régie ${eur(caReg)} · devis ${eur(caDev)} · sous-traitance ${eur(caDec)}</span></div>
     <div class="stat"><span class="small">Gagné par heure-homme (chantiers terminés)</span><b>${ehReel?eur(ehReel):"–"}</b><span class="small">${ehReel?(ehReel>=S.cfg.taux?"au-dessus":"en dessous")+" de l'objectif de "+S.cfg.taux+" €":"Pointez les heures sur vos chantiers"}</span></div>
     <div class="stat"><span class="small">🙏 Pourboires reçus en ${y}</span><b>${eur(pourbAn)}</b><span class="small">En plus des factures, hors chiffre d'affaires</span></div>
     <div class="stat"><span class="small">Acomptes reçus, solde à venir</span><b>${eur(sumAc)}</b><span class="small">${acomptes.length} chantier(s) payé(s) en partie</span></div>
   </div>
-  <div class="btns"><button class="btn" type="button" data-act="newChantier">+ Chantier</button><button class="btn" type="button" data-act="newDevis">+ Devis</button><button class="btn" type="button" data-act="newClient">+ Client</button><button class="btn alt" type="button" data-tabgo="clients">👤 Mes clients</button><button class="btn alt" type="button" data-act="newDecompte">+ Jour de sous-traitance</button><button class="btn alt" type="button" data-tabgo="contrats">Contrats d'entretien</button><button class="btn alt" type="button" data-tabgo="paieouv">👷 Paie des ouvriers</button><button class="btn alt" type="button" data-tabgo="plantes">🌿 Scanner une plante</button></div>`;
+  <div class="btns"><button class="btn" type="button" data-act="newChantier">+ Chantier</button><button class="btn" type="button" data-act="newDevis">+ Devis</button><button class="btn" type="button" data-act="newClient">+ Client</button><button class="btn alt" type="button" data-tabgo="clients">👤 Mes clients</button><button class="btn alt" type="button" data-act="newDecompte">+ Jour de sous-traitance</button><button class="btn alt" type="button" data-tabgo="contrats">Contrats d'entretien</button><button class="btn alt" type="button" data-tabgo="paieouv">👷 Paie des ouvriers</button><button class="btn alt" type="button" data-tabgo="stats">📊 Statistiques</button><button class="btn alt" type="button" data-tabgo="plantes">🌿 Scanner une plante</button></div>`;
+}
+
+/* ---------- Statistiques (patron) ---------- */
+let statAn=String(new Date().getFullYear()),statSel=null;
+const STAT_COL={"prévu":"#9aa3b2","en cours":"#ffb020","terminé":"#ff8a3d","décompte envoyé":"#4aa8ff","payé":"#3ddc84"};
+/* chaque montant facturé, une seule fois : chantiers en régie (décompte envoyé ou payé), devis acceptés ou facturés, prix fixe sans devis, décomptes de sous-traitance */
+function statVentes(){const V=[];
+  S.chantiers.forEach(c=>{if(c.decompteST||client(c.clientId)?.type==="sous-traitance")return;
+    if(isRegie(c)){if(["décompte envoyé","payé"].includes(c.statut)){const t=regieTotals(c);V.push({d:c.envoyeLe||c.payeLe||c.date||"",ht:t.ht,src:"Régie",clientId:c.clientId,cat:catOf(c),hh:t.hh})}}
+    else if(!S.devis.some(d=>d.chantierId===c.id&&["accepté","facturé"].includes(d.statut))&&FINI.includes(c.statut)&&num(c.prixFixe))V.push({d:c.date||"",ht:num(c.prixFixe),src:"Prix fixe",clientId:c.clientId,cat:catOf(c)})});
+  S.devis.filter(d=>["accepté","facturé"].includes(d.statut)).forEach(d=>{const ch=d.chantierId&&S.chantiers.find(x=>x.id===d.chantierId);V.push({d:d.date||"",ht:devisTotals(d).ht,src:"Devis",clientId:d.clientId||ch?.clientId,cat:ch?catOf(ch):"Autre"})});
+  S.decomptes.forEach(dc=>{const t=decTotals(dc);if(t.montant)V.push({d:(dc.mois||"")+"-15",ht:t.montant,src:"Sous-traitance",clientId:dc.clientId,cat:"Sous-traitance",hh:t.hh})});
+  return V}
+function statRecus(){const R=[];S.chantiers.forEach(c=>{if(sansPaie(c))return;(c.paiements||[]).forEach(p=>{if(num(p.m))R.push({d:p.d||c.payeLe||"",m:num(p.m)})});if(c.statut==="payé"&&!(c.paiements||[]).length)R.push({d:c.payeLe||c.envoyeLe||c.date||"",m:aPayer(c)})});return R}
+function statBars(pts,sel){const max=Math.max(1,...pts.map(p=>p.v));
+  return`<div class="stbars" role="group" aria-label="Chiffre d'affaires HTVA">${pts.map(p=>`<button type="button" class="stb${sel===p.k?" on":""}" data-stsel="${esc(p.k)}" title="${esc(p.lab)} : ${esc(eur(p.v))}" aria-label="${esc(p.lab)} : ${esc(eur(p.v))}"><span class="stbv" style="height:${p.v>0?Math.max(3,Math.round(p.v/max*100)):0}%"></span><span class="stbl">${esc(p.court)}</span></button>`).join("")}</div>`}
+function statHBars(rows){const max=Math.max(1,...rows.map(r=>r.v));
+  return rows.map(r=>`<div class="sth"><div class="row"><span>${r.lab}</span><span class="num">${r.txt}</span></div><div class="sthb"><span style="width:${Math.max(r.v>0?2:0,Math.round(r.v/max*100))}%;background:${r.col||"var(--ink)"}"></span></div></div>`).join("")}
+function vStats(){
+  if(role==="ouvrier")return`<div class="empty">Page réservée au patron.</div>`;
+  const V=statVentes(),R=statRecus();const y=String(new Date().getFullYear());
+  const ans=[...new Set([y,...V.map(v=>v.d.slice(0,4)),...S.chantiers.map(c=>(c.date||"").slice(0,4))].filter(a=>/^\d{4}$/.test(a)))].sort();
+  if(statAn!=="tout"&&!ans.includes(statAn))statAn=y;
+  const tout=statAn==="tout";const inP=d=>tout||(d||"").startsWith(statAn);
+  const Vp=V.filter(v=>inP(v.d)),Rp=R.filter(r=>inP(r.d));
+  const ca=Vp.reduce((s,v)=>s+v.ht,0),recu=Rp.reduce((s,r)=>s+r.m,0);
+  const imp=S.chantiers.filter(c=>c.statut==="décompte envoyé"&&!sansPaie(c));const reste=imp.reduce((s,c)=>s+encaisse(c).reste,0);
+  const aFact=S.devis.filter(d=>d.statut==="accepté");const sumAF=aFact.reduce((s,d)=>s+devisTotals(d).ht,0);
+  /* graphique : par mois pour une année, par année pour « tout » */
+  let pts;if(tout)pts=ans.map(a=>({k:a,lab:a,court:a.slice(2),v:V.filter(v=>v.d.startsWith(a)).reduce((s,v)=>s+v.ht,0)}));
+  else pts=MOIS.map((m,i)=>{const k=statAn+"-"+String(i+1).padStart(2,"0");return{k,lab:m+" "+statAn,court:m.replace(".",""),v:V.filter(v=>v.d.startsWith(k)).reduce((s,v)=>s+v.ht,0)}});
+  if(statSel&&!pts.some(p=>p.k===statSel))statSel=null;
+  const sp=pts.find(p=>p.k===statSel);const best=pts.reduce((a,p)=>p.v>(a?a.v:0)?p:a,null);
+  const nMois=tout?0:pts.filter(p=>p.v>0).length;
+  const readout=sp?`<b>${esc(sp.lab)}</b> : <span class="num">${eur(sp.v)}</span> HTVA${(()=>{const n=V.filter(v=>v.d.startsWith(sp.k));return n.length?` · ${n.length} facturation${n.length>1?"s":""}`:""})()}`:(best?`🏆 Meilleur${tout?"e année":" mois"} : <b>${esc(best.lab)}</b> · <span class="num">${eur(best.v)}</span>${nMois?` · moyenne <span class="num">${eur(ca/nMois)}</span> par mois facturé`:""}`:"Pas encore de chiffre d'affaires sur cette période.");
+  const parSrc=["Régie","Devis","Prix fixe","Sous-traitance"].map(s=>[s,Vp.filter(v=>v.src===s).reduce((a,v)=>a+v.ht,0)]).filter(x=>x[1]);
+  /* chantiers de la période (date du chantier) */
+  const Cp=S.chantiers.filter(c=>inP(c.date));
+  const parSt=CSTAT.map(s=>[s,Cp.filter(c=>(c.statut||"prévu")===s).length]);
+  const cats=[...JOBS,"Autre"];const caCat=k=>Vp.filter(v=>v.cat===k).reduce((s,v)=>s+v.ht,0);
+  const catRows=cats.map(k=>({k,n:Cp.filter(c=>catOf(c)===k).length,v:caCat(k)})).filter(r=>r.n||r.v).sort((a,b)=>b.v-a.v||b.n-a.n);
+  const stv=caCat("Sous-traitance");
+  let hh=0,net=0,moiH=0,nb=0;Cp.filter(c=>FINI.includes(c.statut)&&!sansPaie(c)).forEach(c=>{const b=benefice(c);if(!b.recette&&!b.hh)return;nb++;net+=b.net;moiH+=b.moiH;hh+=b.hh});
+  const hhAll=Cp.reduce((s,c)=>s+(c.heures||[]).reduce((a,h)=>a+num(h.hommes)*num(h.h),0),0)+S.decomptes.filter(d=>inP(d.mois)).reduce((s,d)=>s+decTotals(d).hh,0);
+  /* clients */
+  const parCl={};Vp.forEach(v=>{if(!v.clientId)return;const o=parCl[v.clientId]||(parCl[v.clientId]={ca:0,n:0});o.ca+=v.ht});
+  Cp.forEach(c=>{const o=parCl[c.clientId]||(parCl[c.clientId]={ca:0,n:0});o.n++});
+  const top=Object.entries(parCl).filter(([id])=>client(id)).sort((a,b)=>b[1].ca-a[1].ca||b[1].n-a[1].n);
+  const actifs=top.filter(([,o])=>o.ca>0||o.n>0).length;
+  const nouveaux=S.clients.filter(c=>!tout&&(c.created||"").startsWith(statAn)).length;
+  const fidele=Object.keys(parCl).filter(id=>S.chantiers.filter(c=>c.clientId===id).length>1).length;
+  const per=tout?"depuis le début":"en "+statAn;
+  return `<button class="back" type="button" data-tabgo="accueil">‹ Accueil</button><h1>📊 Statistiques</h1>
+  <div class="catf" role="group" aria-label="Période">${[...ans].reverse().map(a=>`<button type="button" class="${statAn===a?"on":""}" aria-pressed="${statAn===a}" data-stan="${a}">${a}</button>`).join("")}${ans.length>1?`<button type="button" class="${tout?"on":""}" aria-pressed="${tout}" data-stan="tout">Tout</button>`:""}</div>
+  <h2>💶 Chiffre d'affaires ${esc(per)}</h2>
+  <div class="grid2">
+    <div class="stat"><span class="small">Facturé HTVA</span><b>${eur(ca)}</b><span class="small">${Vp.length} facturation${Vp.length>1?"s":""}</span></div>
+    <div class="stat"><span class="small">Encaissé TVAC</span><b>${eur(recu)}</b><span class="small">Paiements notés sur les chantiers</span></div>
+    <div class="stat"><span class="small">Reste à encaisser (aujourd'hui)</span><b>${eur(reste)}</b><span class="small">${imp.length} décompte${imp.length>1?"s":""} envoyé${imp.length>1?"s":""} · TVAC</span></div>
+    <div class="stat"><span class="small">Devis acceptés à facturer</span><b>${eur(sumAF)}</b><span class="small">${aFact.length} devis · HTVA</span></div>
+  </div>
+  <div class="card stchart"><div class="small" style="margin-bottom:6px">${tout?"Par année":"Par mois"} · HTVA · touchez une barre</div>${statBars(pts,statSel)}<p class="stread">${readout}</p></div>
+  ${parSrc.length?`<div class="card">${statHBars(parSrc.map(([s,v])=>({lab:({"Régie":"⏱️ Régie (à l'heure)","Devis":"📄 Devis","Prix fixe":"🏷️ Prix fixe","Sous-traitance":"🤝 Sous-traitance"})[s],v,txt:eur(v)+"<small>"+Math.round(v/ca*100)+" %</small>"})))}</div>`:""}
+  <h2>🏡 Chantiers ${esc(per)}</h2>
+  <div class="grid2">
+    <div class="stat"><span class="small">Chantiers</span><b>${Cp.length}</b><span class="small">${hfmt(Math.round(hhAll))} heures-homme pointées</span></div>
+    <div class="stat"><span class="small">Mon bénéfice estimé</span><b>${nb?eur(net):"–"}</b><span class="small">${nb?nb+" chantier"+(nb>1?"s":"")+" terminé"+(nb>1?"s":"")+(moiH?" · "+eur(net/moiH)+" par heure pour moi":""):"Aucun chantier terminé"}</span></div>
+  </div>
+  <div class="card"><div class="stst">${parSt.map(([s,n])=>`<span class="ststi"><i style="background:${STAT_COL[s]}"></i>${esc(s.charAt(0).toUpperCase()+s.slice(1))}<b class="num">${n}</b></span>`).join("")}</div></div>
+  ${catRows.length||stv?`<div class="card"><div class="small" style="margin-bottom:4px">Par type de travail · chiffre d'affaires HTVA</div>${statHBars([...catRows.map(r=>({lab:`${JOB_EMO[r.k]||"🔧"} ${esc(r.k)} <span class="small">· ${r.n} chantier${r.n>1?"s":""}</span>`,v:r.v,txt:eur(r.v),col:catCol(r.k)})),...(stv?[{lab:"🤝 Sous-traitance",v:stv,txt:eur(stv),col:"#9ca3af"}]:[])])}</div>`:""}
+  <h2>👤 Clients ${esc(per)}</h2>
+  <div class="grid2">
+    <div class="stat"><span class="small">Clients servis</span><b>${actifs}</b><span class="small">${tout?S.clients.length+" clients en tout":nouveaux+" nouveau"+(nouveaux>1?"x":"")+" client"+(nouveaux>1?"s":"")+" ajouté"+(nouveaux>1?"s":"")}</span></div>
+    <div class="stat"><span class="small">Panier moyen par client</span><b>${actifs?eur(ca/Math.max(1,top.filter(([,o])=>o.ca>0).length)):"–"}</b><span class="small">${fidele} client${fidele>1?"s":""} avec plusieurs chantiers</span></div>
+  </div>
+  ${top.length?`<div class="card"><div class="small" style="margin-bottom:4px">🌳 Meilleurs clients · HTVA</div>${statHBars(top.slice(0,10).map(([id,o],i)=>({lab:`<button type="button" class="stlink" data-open="clients:${id}">${["🥇","🥈","🥉"][i]||(i+1)+"."} ${esc(cname(id))}</button> <span class="small">· ${o.n} chantier${o.n>1?"s":""}</span>`,v:o.ca,txt:eur(o.ca)+(ca?"<small>"+Math.round(o.ca/ca*100)+" %</small>":"")})))}</div>`:`<p class="small">Aucun client sur cette période.</p>`}
+  <details class="card"><summary><b>Détail ${tout?"par année":"mois par mois"}</b></summary><table class="sttab"><thead><tr><th>${tout?"Année":"Mois"}</th><th>Facturé HTVA</th><th>Encaissé TVAC</th></tr></thead><tbody>${pts.map(p=>`<tr><td>${esc(p.lab)}</td><td class="num">${eur(p.v)}</td><td class="num">${eur(R.filter(r=>(r.d||"").startsWith(p.k)).reduce((s,r)=>s+r.m,0))}</td></tr>`).join("")}</tbody></table></details>
+  <p class="small">Le chiffre d'affaires compte les chantiers en régie au décompte envoyé, les devis acceptés à leur date et les décomptes de sous-traitance par mois. Les pourboires n'y sont pas comptés.</p>`;
 }
 
 /* ---------- Frais à déclarer chez Smart ---------- */
@@ -1406,6 +1499,8 @@ function vReglages(){
 
 /* ---------- saisie ---------- */
 const main=document.getElementById("main");
+main.addEventListener("click",e=>{if(route.tab!=="stats")return;const a=e.target.closest("[data-stan]");if(a){statAn=a.dataset.stan;statSel=null;rerender();return}
+  const b=e.target.closest("[data-stsel]");if(b){statSel=statSel===b.dataset.stsel?null:b.dataset.stsel;rerender()}});
 main.addEventListener("input",e=>{
   const el=e.target;
   if(el.id==="qClient"){route.sub=el.value;const pos=el.selectionStart;render();const n=document.getElementById("qClient");n.focus();n.setSelectionRange(pos,pos);return}
