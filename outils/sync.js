@@ -12,9 +12,27 @@ const setEtat=t=>{etat=t;subs.forEach(f=>{try{f()}catch(e){}})};
 
 async function authReq(path,body){const r=await fetch(URLB+"/auth/v1/"+path,{method:"POST",headers:{apikey:SB.key,"content-type":"application/json"},body:JSON.stringify(body)});const j=await r.json().catch(()=>({}));if(!r.ok){const e=new Error(j.msg||j.error_description||j.message||("Erreur "+r.status));e.status=r.status;e.code=j.error_code||j.code;throw e}return j}
 function keep(j){sess={at:j.access_token,rt:j.refresh_token,exp:Date.now()+(j.expires_in||3600)*1000,uid:j.user&&j.user.id||sess&&sess.uid,email:j.user&&j.user.email||sess&&sess.email};lsSet("cone-session",JSON.stringify(sess))}
-let refreshing=null;
+let refreshing=null,started=false,relogging=false;
+const lireSess=()=>{try{return JSON.parse(lsGet("cone-session")||"null")}catch(e){return null}};
+/* Rafraîchir la connexion une seule fois à la fois, même avec plusieurs onglets ou l'app + Safari :
+   un jeton déjà utilisé fait expirer toute la connexion chez Supabase. */
+async function rafraichir(){
+  const run=async()=>{
+    let cur=lireSess();
+    if(cur&&cur.rt&&cur.rt!==sess.rt){sess=cur;if(cur.exp>Date.now()+60000)return}
+    try{keep(await authReq("token?grant_type=refresh_token",{refresh_token:sess.rt}))}
+    catch(e){
+      cur=lireSess();if(cur&&cur.rt&&cur.rt!==sess.rt&&cur.exp>Date.now()+60000){sess=cur;return}
+      if(e.status===400||e.status===401||e.status===403){perdue();throw Object.assign(new Error("connexion expirée"),{status:401})}
+      throw e}};
+  return navigator.locks&&navigator.locks.request?navigator.locks.request("cone-refresh",run):run()}
+function perdue(){sess=null;lsSet("cone-session",null);setEtat("reconnexion");if(started)setTimeout(relog,0)}
+async function relog(){if(relogging||sess)return;relogging=true;
+  try{await login("Votre connexion a expiré. Reconnectez-vous une fois : rien n'est perdu, ce qui attend sur cet appareil sera envoyé tout de suite.");fermer();await fetchRole();schedule(200)}
+  finally{relogging=false}}
 async function token(){if(!sess)throw Object.assign(new Error("non connecté"),{status:401});
-  if(Date.now()>sess.exp-60000){refreshing=refreshing||authReq("token?grant_type=refresh_token",{refresh_token:sess.rt}).then(keep).finally(()=>{refreshing=null});await refreshing}
+  if(Date.now()>sess.exp-60000){refreshing=refreshing||rafraichir().finally(()=>{refreshing=null});await refreshing}
+  if(!sess)throw Object.assign(new Error("non connecté"),{status:401});
   return sess.at}
 async function api(path,opt){opt=opt||{};for(let i=0;i<2;i++){
   const h={apikey:SB.key,Authorization:"Bearer "+await token(),...(opt.headers||{})};
@@ -61,10 +79,11 @@ async function pull(){
   if(max&&max!==lastPull){lastPull=max;await K.kvSet("lastPull",lastPull)}
   changed.forEach(c=>K.notifyCol(c))}
 async function cycle(){
-  if(!sess||!role||role==="attente")return;
+  if(!sess){if(started&&etat==="reconnexion")relog();return}
+  if(!role||role==="attente")return;
   if(running){again=true;return}running=true;
   try{if(!navigator.onLine)throw new Error("hors ligne");setEtat("sync");await push();await pull();await push();await pushBlobs();setEtat(Object.keys(queue).length?"attente":"ok")}
-  catch(e){console.warn("synchro",e);setEtat(navigator.onLine?"erreur":"horsligne")}
+  catch(e){console.warn("synchro",e);setEtat(!sess?"reconnexion":navigator.onLine?"erreur":"horsligne")}
   running=false;if(again){again=false;schedule(500)}else schedule(document.hidden?120000:20000)}
 document.addEventListener("visibilitychange",()=>{if(!document.hidden)schedule(200)});
 window.addEventListener("online",()=>schedule(200));
@@ -117,7 +136,7 @@ async function start(){
     if(role==="patron"||role==="ouvrier")break;
     if(!role){/* hors ligne au démarrage : on garde le dernier rôle connu */role=lsGet("cone-role");if(role)break;await login("Connexion impossible pour l'instant. Vérifiez le réseau.")}
   }
-  fermer();
+  fermer();started=true;
   if(!lastPull){ecran(`<p>Chargement de vos données…</p>`);try{await cycle()}catch(e){}fermer()}
   else schedule(100);
 }
@@ -132,6 +151,6 @@ async function membres(){return jsonApi("/rest/v1/membres?select=user_id,email,n
 async function setRole(uid,r){await api("/rest/v1/membres?user_id=eq."+uid,{method:"PATCH",headers:{"content-type":"application/json",Prefer:"return=minimal"},body:JSON.stringify({role:r})})}
 async function retirer(uid){await api("/rest/v1/membres?user_id=eq."+uid,{method:"DELETE"})}
 
-return{start,enqueue,enqueueBlob,delBlob,getBlob,deconnexion,membres,setRole,retirer,
+return{start,relog,enqueue,enqueueBlob,delBlob,getBlob,deconnexion,membres,setRole,retirer,
   role:()=>role,email:()=>sess&&sess.email,uid:()=>sess&&sess.uid,etat:()=>etat,attente:()=>Object.keys(queue).length,onEtat:f=>subs.add(f),now:()=>schedule(50)};
 };
