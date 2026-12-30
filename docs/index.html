@@ -112,6 +112,16 @@ a.link{color:var(--fg);font-weight:600}
 .check .box{flex:none;width:22px;height:22px;border-radius:6px;border:2px solid var(--line);display:flex;align-items:center;justify-content:center;font-size:14px}
 .check.done .box{background:var(--ink);border-color:var(--ink);color:var(--ink-fg)}
 .check.done span:last-child{text-decoration:line-through;color:var(--muted)}
+.dsteps{display:flex;gap:4px;flex-wrap:wrap}.dstep{flex:1;min-width:64px;text-align:center;font:600 12px var(--font);padding:6px 4px;border-radius:99px;background:var(--chip);color:var(--muted)}.dstep.ok{color:var(--fg)}.dstep.on{background:var(--ink);color:var(--ink-fg)}.dstep.bad{background:var(--bad-bg);color:var(--bad);flex:0 0 auto;padding:6px 10px}
+:root:not([data-theme="light"]) .dstep.on{background:var(--grad);color:#132000}
+.ldet{min-height:30px;padding:5px 8px;font-size:12.5px;margin-top:4px;resize:vertical}.lmeta{display:flex;gap:8px;align-items:center;margin-top:4px}.lmeta select{min-height:30px;padding:2px 6px;font-size:12.5px;width:auto}
+.dline{padding:8px 0;border-bottom:1px solid var(--line)}.dl1{display:grid;grid-template-columns:minmax(0,1fr) 36px;gap:6px;align-items:center}.dl1 input{min-height:40px;font-weight:600}
+.dl2{display:grid;grid-template-columns:70px 92px 12px 84px minmax(0,1fr);gap:6px;align-items:center;margin-top:6px}.dl2 input,.dl2 select{min-height:38px;padding:5px 8px;font-size:14px}.dl2 b{text-align:right;white-space:nowrap}
+.dl3{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-top:2px}.dl3 .x{margin-left:auto;font-size:13px;min-height:30px}.dline .x{background:none;border:0;color:var(--muted);font-size:20px;cursor:pointer;min-height:38px}.dtitre input{font-weight:700;font-size:15px}
+.sigov{position:fixed;inset:0;z-index:60;background:rgba(8,12,4,.72);display:flex;align-items:flex-end;justify-content:center;padding:env(safe-area-inset-top,0) 0 0}
+.sigbox{background:var(--surface);color:var(--fg);width:100%;max-width:640px;max-height:100%;overflow:auto;border-radius:20px 20px 0 0;padding:18px 16px calc(18px + env(safe-area-inset-bottom,0px))}
+.sigcv{display:block;width:100%;height:190px;background:#fff;border:2px dashed #9fb57a;border-radius:12px;touch-action:none;margin-top:6px}
+.sgopt{display:flex;gap:8px;align-items:flex-start;margin:10px 0 0;color:var(--fg);font-size:14px}.sgopt input{width:auto;min-height:0;margin-top:3px}.sgopt .num{margin-left:auto;white-space:nowrap}
 .opt{font-size:11px;display:flex;gap:4px;align-items:center;color:var(--muted);margin-top:2px}
 .opt input{width:auto;min-height:0}
 .back{background:none;border:0;color:var(--muted);font:500 14px var(--font);padding:4px 0;margin-bottom:6px;cursor:pointer}
@@ -834,9 +844,10 @@ function evacCost(ev){
   return (dump+num(ev.km)*S.cfg.kmCost+num(ev.h)*S.cfg.taux)*(1+S.cfg.marge);
 }
 function devisTotals(d){
-  const lignes=(d.lignes||[]).filter(l=>!l.opt).reduce((s,l)=>s+num(l.q)*num(l.p),0);const options=(d.lignes||[]).filter(l=>l.opt).reduce((s,l)=>s+num(l.q)*num(l.p),0);
-  const ev=evacCost(d.evac);const ht=lignes+ev;const tva=ht*num(d.tva)/100;
-  return{lignes,options,ev,ht,tva,ttc:ht+tva,acompte:(ht+tva)*num(d.acompte)/100,eh:num(d.heuresEst)?lignes/num(d.heuresEst):0};
+  const L=(d.lignes||[]).filter(l=>l.t!=="titre");
+  const lignes=L.filter(l=>!l.opt).reduce((s,l)=>s+num(l.q)*num(l.p),0);const options=L.filter(l=>l.opt).reduce((s,l)=>s+num(l.q)*num(l.p),0);
+  const ev=evacCost(d.evac);const brut=lignes+ev;const rem=brut*Math.min(100,Math.max(0,num(d.remise)))/100;const ht=brut-rem;const tva=ht*num(d.tva)/100;
+  return{lignes,options,ev,brut,rem,ht,tva,ttc:ht+tva,acompte:(ht+tva)*num(d.acompte)/100,eh:num(d.heuresEst)?(lignes-rem)/num(d.heuresEst):0};
 }
 function tauxFor(o){if(!o)return S.cfg.taux;const ch=o.chantierId&&S.chantiers.find(x=>x.id===o.chantierId);return num(o.taux)||(ch&&num(ch.taux))||num(client(o.clientId)?.taux)||S.cfg.taux}
 function tauxPill(o){const t=tauxFor(o);return t!==S.cfg.taux?` <span class="pill">${t} €/h</span>`:""}
@@ -1369,21 +1380,33 @@ function fDevis(){
          evac:{on:!!(ch&&num(ch.m3)),site:site?.id||"",t:ch&&num(ch.m3)?+(num(ch.m3)*0.3).toFixed(2):0.25,km:site?site.km*2:18,h:site?+((site.km*2/30)+0.75).toFixed(2):1.5},statut:"brouillon",created:today()};
       if(ch&&num(ch.prixFixe))d.lignes.push({n:ch.titre||ch.type||"Travaux (prix global)",u:"forfait",q:1,p:num(ch.prixFixe)});
     }else{const src=S.devis.find(x=>x.id===route.id);if(!src)return`<div class="empty">Devis introuvable.</div>`;d=JSON.parse(JSON.stringify(src))}
-    draft=d;
+    draft=d;dSend=false;dMsg=null;dAutoLe="";
   }
   const t=devisTotals(d);const ev=d.evac||{};
   const chs=S.chantiers.filter(c=>!d.clientId||c.clientId===d.clientId);
-  return `<button class="back" type="button" data-tabgo="devis">‹ Devis</button><h1>${esc(d.numero)}</h1>
+  const lieuDef=(()=>{const ch=d.chantierId&&S.chantiers.find(x=>x.id===d.chantierId);return(ch?adrReelle(ch.adresse,ch.clientId):"")||client(d.clientId)?.adresse||""})();
+  const ligne=(l,i)=>l.t==="titre"
+    ?`<div class="line dtitre" style="grid-template-columns:minmax(0,1fr) 36px 36px"><input aria-label="Titre de la partie" data-l="${i}" data-lf="n" value="${esc(l.n)}" placeholder="Ex. Jardin avant"><button class="x" type="button" data-lup="${i}" aria-label="Monter la partie">↑</button><button class="x" type="button" data-dell="${i}" aria-label="Retirer la partie">×</button></div>`
+    :`<div class="dline"><div class="dl1"><input aria-label="Prestation" data-l="${i}" data-lf="n" value="${esc(l.n)}" placeholder="Prestation"><button class="x" type="button" data-dell="${i}" aria-label="Retirer la ligne">×</button></div>
+      <textarea class="ldet" aria-label="Détail de la prestation" data-l="${i}" data-lf="d" rows="${l.d?2:1}" placeholder="Détail : ce qui est compris, surface, matériel…">${esc(l.d||"")}</textarea>
+      <div class="dl2"><input aria-label="Quantité" inputmode="decimal" data-l="${i}" data-lf="q" value="${esc(l.q)}"><select aria-label="Unité" data-l="${i}" data-lf="u">${[...new Set([...UNITES,l.u||"forfait"])].map(u=>`<option ${u===(l.u||"forfait")?"selected":""}>${esc(u)}</option>`).join("")}</select><span class="small">×</span><input aria-label="Prix unitaire HTVA" inputmode="decimal" data-l="${i}" data-lf="p" value="${esc(l.p)}"><b class="num">${eur(num(l.q)*num(l.p))}</b></div>
+      <div class="dl3"><label class="opt"><input type="checkbox" data-l="${i}" data-lf="opt" ${l.opt?"checked":""}> option proposée (hors total, le client peut la cocher)</label>${l.choisie?'<span class="pill p-ok">option prise</span>':""}${i?`<button class="x" type="button" data-lup="${i}" aria-label="Monter la ligne">↑ monter</button>`:""}</div></div>`;
+  const hist=[...(d.hist||[])].reverse();const pdfs=[...(d.pdfs||[])].reverse();
+  return `<button class="back" type="button" data-tabgo="devis">‹ Devis</button><div class="row"><h1>${esc(d.numero)}</h1><span class="small" id="dauto">${dAutoLe?"✓ Enregistré automatiquement à "+dAutoLe:""}</span></div>
+  ${devisBar(d)}
   <label for="d_cli">Client</label>${clientSelect("d_cli","clientId",d.clientId)}
   <div class="grid2"><div><label for="d_ch">Chantier</label><select id="d_ch" data-f="chantierId"><option value="">Aucun</option>${chs.map(c=>`<option value="${c.id}" ${c.id===d.chantierId?"selected":""}>${esc(c.titre||c.type)} · ${fdate(c.date)}</option>`).join("")}</select></div>
   <div><label for="d_date">Date</label><input id="d_date" type="date" data-f="date" value="${esc(d.date)}"></div></div>
   <label for="d_obj">Objet</label><input id="d_obj" data-f="objet" value="${esc(d.objet)}" placeholder="Ex. Élagage et rabattage de haies">
+  <label for="d_lieu">Lieu des travaux</label><input id="d_lieu" data-f="lieu" value="${esc(d.lieu||"")}" placeholder="${esc(lieuDef||"Adresse du chantier")}">
+  ${sec("dintro","✍️ Mot d'introduction et note de fin"+(d.intro||d.note?" ✓":""),`<label for="d_intro" style="margin-top:0">Introduction (en haut du devis)</label><textarea id="d_intro" data-f="intro" rows="3" placeholder="Ex. Suite à notre visite du 12 janvier, voici notre proposition pour remettre votre jardin en état.">${esc(d.intro||"")}</textarea>
+    <label for="d_note">Note de fin (délais, accès, ce qui n'est pas compris…)</label><textarea id="d_note" data-f="note" rows="3" placeholder="Ex. Travaux réalisables en 2 jours dès mars. Prévoir un accès à l'eau et à l'électricité.">${esc(d.note||"")}</textarea>`,false)}
   <h2>Prestations de votre grille</h2>
   <div class="chips">${S.cfg.catalogue.map((c,i)=>`<button type="button" class="chip" data-cat="${i}">+ ${esc(c.n)}</button>`).join("")||'<span class="small">Catalogue vide : voir Réglages.</span>'}</div>
   <div class="card" style="margin-top:10px">
-    <div class="line small" style="border:0;padding-top:0"><span>Prestation</span><span>Qté</span><span>Prix € HT</span><span></span></div>
-    ${(d.lignes||[]).map((l,i)=>`<div class="line"><div><input aria-label="Prestation" data-l="${i}" data-lf="n" value="${esc(l.n)}"><div class="small">${esc(l.u)} · ${eur(num(l.q)*num(l.p))}</div><label class="opt"><input type="checkbox" data-l="${i}" data-lf="opt" ${l.opt?"checked":""}> option (hors total)</label></div><input aria-label="Quantité" inputmode="decimal" data-l="${i}" data-lf="q" value="${esc(l.q)}"><input aria-label="Prix unitaire" inputmode="decimal" data-l="${i}" data-lf="p" value="${esc(l.p)}"><button class="x" type="button" data-dell="${i}" aria-label="Retirer la ligne">×</button></div>`).join("")||'<p class="small">Touchez une prestation ci-dessus pour l\'ajouter.</p>'}
-    <div class="btns" style="margin-top:8px"><button class="btn alt" type="button" data-act="addLine">+ Ligne libre</button><button class="btn alt" type="button" data-act="addForfait">+ Prix global du chantier</button></div>
+    <p class="small" style="margin:0 0 4px">Quantité × prix unitaire HTVA</p>
+    ${(d.lignes||[]).map(ligne).join("")||'<p class="small">Touchez une prestation ci-dessus pour l\'ajouter.</p>'}
+    <div class="btns" style="margin-top:8px"><button class="btn alt" type="button" data-act="addLine">+ Ligne libre</button><button class="btn alt" type="button" data-act="addTitre">+ Partie (titre)</button><button class="btn alt" type="button" data-act="addForfait">+ Prix global du chantier</button></div>
   </div>
   <h2>Évacuation déchets verts</h2>
   <div class="card">
@@ -1398,24 +1421,29 @@ function fDevis(){
     <div><label for="d_st">Statut</label><select id="d_st" data-f="statut">${DSTAT.map(s=>`<option ${d.statut===s?"selected":""}>${s}</option>`).join("")}</select></div></div>
     <div class="grid2"><div><label for="d_he">Heures-homme prévues</label><input id="d_he" inputmode="decimal" data-f="heuresEst" value="${esc(d.heuresEst||"")}"></div>
     <div><label for="d_ac">Acompte (%)</label><input id="d_ac" inputmode="decimal" data-f="acompte" value="${esc(d.acompte||"")}"></div></div>
-    <label for="d_val">Validité du devis (jours)</label><input id="d_val" inputmode="numeric" data-f="validite" value="${esc(d.validite||"")}" placeholder="30">
+    <div class="grid2"><div><label for="d_val">Validité (jours)</label><input id="d_val" inputmode="numeric" data-f="validite" value="${esc(d.validite||"")}" placeholder="30"></div>
+    <div><label for="d_rem">Remise (%)</label><input id="d_rem" inputmode="decimal" data-f="remise" value="${esc(d.remise||"")}" placeholder="0"></div></div>
+    <p class="small" style="margin-top:6px">Valable jusqu'au ${fdate(devisFin(d))}.</p>
     ${t.eh?(()=>{const tx=tauxFor(d);return`<p style="margin-top:8px"><span class="pill ${t.eh>=tx?"p-ok":"p-bad"}">${eur(t.eh)} par heure-homme</span> <span class="small">${t.eh>=tx?"objectif de "+tx+" € atteint":"sous l'objectif de "+tx+" € : augmentez le prix ou réduisez le temps"}</span></p>`})():""}
-    <div class="tot"><span>Prestations</span><span class="num">${eur(t.lignes)}</span><span>Évacuation</span><span class="num">${eur(t.ev)}</span><span>Total HTVA</span><span class="num">${eur(t.ht)}</span><span>TVA ${num(d.tva)} %</span><span class="num">${eur(t.tva)}</span><span class="big">Total TVAC</span><span class="num big">${eur(t.ttc)}</span>${t.options?`<span>Options proposées</span><span class="num">${eur(t.options)}</span>`:""}${t.acompte?`<span>Acompte ${num(d.acompte)} %</span><span class="num">${eur(t.acompte)}</span>`:""}</div>
+    <div class="tot"><span>Prestations</span><span class="num">${eur(t.lignes)}</span><span>Évacuation</span><span class="num">${eur(t.ev)}</span>${t.rem?`<span>Remise ${num(d.remise)} %</span><span class="num">- ${eur(t.rem)}</span>`:""}<span>Total HTVA</span><span class="num">${eur(t.ht)}</span><span>TVA ${num(d.tva)} %</span><span class="num">${eur(t.tva)}</span><span class="big">Total TVAC</span><span class="num big">${eur(t.ttc)}</span>${t.options?`<span>Options proposées</span><span class="num">${eur(t.options)} HTVA</span>`:""}${t.acompte?`<span>Acompte ${num(d.acompte)} %</span><span class="num">${eur(t.acompte)}</span>`:""}</div>
     ${num(d.tva)===6?'<p class="small" style="margin-top:8px">TVA 6 % : logement privé de plus de 10 ans, attestation du client à joindre.</p>':""}
   </div>
-  <div class="btns"><button class="btn" type="button" data-act="saveDevis">Enregistrer</button><button class="btn" type="button" data-act="pdfDevis">📄 PDF du devis</button>${["accepté","facturé"].includes(d.statut)?`<button class="btn" type="button" data-act="factDevis">📄 Facture${d.factureNo?" "+esc(d.factureNo):""}</button>`:""}<button class="btn alt" type="button" data-act="copyDevis">Copier pour Smart</button>${route.id!=="new"?`<button class="btn alt" type="button" data-act="dupDevis">Dupliquer</button><button class="btn alt" type="button" data-msg="relance">Message de relance</button><button class="btn danger" type="button" data-act="delDevis">Supprimer</button>`:""}</div>
-  <div id="copyOut"></div>`;
+  <div class="btns"><button class="btn" type="button" data-act="saveDevis">Enregistrer</button><button class="btn" type="button" data-act="sendDevis">📤 Envoyer au client</button><button class="btn alt" type="button" data-act="pdfDevis">📄 Voir le PDF</button><button class="btn alt" type="button" data-act="copyDevis">Copier pour Smart</button>${route.id!=="new"?`<button class="btn alt" type="button" data-act="dupDevis">Dupliquer</button><button class="btn danger" type="button" data-act="delDevis">Supprimer</button>`:""}</div>
+  <div id="copyOut"></div>
+  ${hist.length||pdfs.length?sec("dhist",`🕓 Historique${pdfs.length?" et PDF envoyés ("+pdfs.length+")":""}`,`${pdfs.length?`<div class="card">${pdfs.map(p=>`<div class="row small" style="padding:4px 0"><span>📄 ${fdt(p.d)} · ${esc(p.k||"")}</span><a href="${window.__bsrc?__bsrc(p.id):"/_blob/"+p.id}" download="${esc(p.n||"devis.pdf")}" target="_blank" rel="noopener">Ouvrir</a></div>`).join("")}</div>`:""}
+    <div class="card">${hist.map(h=>`<div class="small" style="padding:3px 0">${fdt(h.d)} · ${esc(h.e)}</div>`).join("")}</div>${d.signature?`<div class="card"><p class="small" style="margin:0 0 4px">Signature de ${esc(d.signature.nom)}</p><img src="${d.signature.img}" alt="Signature du client" style="max-width:240px;background:#fff;border-radius:8px"></div>`:""}`,false):""}`;
 }
 function devisText(d){
   const t=devisTotals(d);const L=[];
-  L.push(`Devis ${d.numero} du ${fdate(d.date)}`,`Client : ${cname(d.clientId)}`);if(d.objet)L.push(`Objet : ${d.objet}`);L.push("");
-  (d.lignes||[]).filter(l=>!l.opt).forEach(l=>L.push(`${l.n} : ${l.q} ${l.u} × ${eur(l.p)} = ${eur(num(l.q)*num(l.p))} HTVA`));
+  L.push(`Devis ${d.numero} du ${fdate(d.date)}`,`Client : ${cname(d.clientId)}`);if(d.objet)L.push(`Objet : ${d.objet}`);const lieu=devisLieu(d);if(lieu)L.push(`Lieu : ${lieu}`);L.push("");
+  (d.lignes||[]).forEach(l=>{if(l.t==="titre"){L.push("",(l.n||"").toUpperCase());return}if(l.opt)return;L.push(`${l.n} : ${l.q} ${l.u||""} × ${eur(l.p)} = ${eur(num(l.q)*num(l.p))} HTVA`);if(l.d)L.push("   "+l.d.replace(/\n/g," "))});
   if(d.evac&&d.evac.on){const s=S.cfg.decharges.find(x=>x.id===d.evac.site);L.push(`Évacuation déchets verts (${d.evac.t} t, ${s?s.n:"décharge"}) : ${eur(t.ev)} HTVA`)}
-  L.push("",`Total HTVA : ${eur(t.ht)}`,`TVA ${num(d.tva)} % : ${eur(t.tva)}`,`Total TVAC : ${eur(t.ttc)}`);
+  L.push("");if(t.rem)L.push(`Sous-total HTVA : ${eur(t.brut)}`,`Remise ${num(d.remise)} % : - ${eur(t.rem)}`);
+  L.push(`Total HTVA : ${eur(t.ht)}`,`TVA ${num(d.tva)} % : ${eur(t.tva)}`,`Total TVAC : ${eur(t.ttc)}`);
   if(num(d.tva)===0)L.push("Autoliquidation : TVA due par le cocontractant.");
   if(t.acompte)L.push(`Acompte à la commande (${num(d.acompte)} %) : ${eur(t.acompte)}`);
-  const opts=(d.lignes||[]).filter(l=>l.opt);if(opts.length){L.push("","Options (non comprises dans le total) :");opts.forEach(l=>L.push(`${l.n} : ${l.q} ${l.u} × ${eur(l.p)} = ${eur(num(l.q)*num(l.p))} HTVA`))}
-  L.push("",`Devis valable ${num(d.validite)||30} jours.`);if(S.cfg.conditions)L.push(S.cfg.conditions);
+  const opts=(d.lignes||[]).filter(l=>l.t!=="titre"&&l.opt);if(opts.length){L.push("","Options (non comprises dans le total) :");opts.forEach(l=>L.push(`${l.n} : ${l.q} ${l.u||""} × ${eur(l.p)} = ${eur(num(l.q)*num(l.p))} HTVA`))}
+  L.push("",`Devis valable jusqu'au ${fdate(devisFin(d))}.`);if(d.note)L.push(d.note);if(S.cfg.conditions)L.push(S.cfg.conditions);
   return L.join("\n");
 }
 
@@ -1428,8 +1456,103 @@ function messageText(kind,obj){
   if(kind==="fini")return`${bonjour}\n\nLe chantier « ${obj.titre||obj.type} » est terminé. Je vous envoie le décompte des heures et des achats dans les prochains jours. Merci pour votre confiance !${sign}`;
   if(kind==="avis")return`${bonjour}\n\nMerci encore pour votre confiance. Si vous êtes satisfait du travail, un avis sur notre fiche Google « CŌNES Colors » nous aiderait beaucoup. Il suffit de chercher CŌNES Colors sur Google Maps et de cliquer sur « Donner un avis ».${sign}`;
   if(kind==="relancePaie"){const t=regieTotals(obj);const e=encaisse(obj);return`${bonjour}\n\nSauf erreur de ma part, le décompte des travaux « ${obj.titre||obj.type} » envoyé le ${fdate(obj.envoyeLe||obj.date)} (${eur(t.ttc)} TVAC) ${e.partiel?`n'est réglé qu'en partie : j'ai bien reçu ${eur(e.recu)}, merci ! Il reste ${eur(e.reste)} à payer.`:"n'est pas encore réglé."} Pourriez-vous faire le nécessaire ? Si c'est déjà fait, merci de ne pas tenir compte de ce message.${sign}`}
+  if(kind==="envoiDevis"){const t=devisTotals(obj);const e=emos(obj.objet+" "+(obj.lignes||[]).map(l=>l.n).join(" "),3);
+    if(obj.signature)return`${bonjour}\n\nMerci pour votre confiance ! Voici votre copie du devis ${obj.numero}${obj.objet?" ("+obj.objet+")":""}, signé le ${fdate(obj.signature.le.slice(0,10))} : ${eur(t.ttc)} TVAC.${t.acompte?`\nL'acompte de ${eur(t.acompte)} est à verser à la commande${docCfg().iban?" sur le compte "+docCfg().iban+" (communication "+obj.numero+")":""}.`:""}\n\nJe reviens vers vous pour fixer la date des travaux.${sign}`;
+    return`${bonjour}\n\n${e?e+" ":""}Voici notre devis ${obj.numero}${obj.objet?" pour : "+obj.objet:""}.\nMontant : ${eur(t.ttc)} TVAC${t.acompte?`, dont un acompte de ${eur(t.acompte)} à la commande`:""}. Il est valable jusqu'au ${fdate(devisFin(obj))}.\n\nLe PDF est interactif : vous pouvez cocher les options qui vous intéressent, remplir le bon pour accord et l'accepter en un clic, par e-mail ou WhatsApp.\n\nUne question ou un ajustement ? Je reste disponible.${sign}`}
   if(kind==="relance")return`${bonjour}\n\nJe reviens vers vous concernant le devis ${obj.numero} (${obj.objet||"travaux"}) envoyé le ${fdate(obj.sentAt||obj.date)}. Avez-vous pu le regarder ? Je reste disponible pour l'ajuster ou en parler.${sign}`;
   return"";
+}
+
+/* ---------- Devis v2 (inspiré d'Obat, Tolteck, Jobber) : parties, détails, remise, envoi, signature sur place, historique ---------- */
+const UNITES=["forfait","h","m²","m³","m","pièce","jour","voyage","t"];
+const DFLOW=["brouillon","envoyé","accepté","facturé"];
+let dSend=false,dMsg=null,dAutoT=null,dAutoLe="";
+function dHist(d,e){(d.hist=d.hist||[]).push({d:new Date().toISOString(),e})}
+const fdt=s=>{try{const x=new Date(s);return x.toLocaleDateString("fr-BE",{day:"numeric",month:"short",year:"numeric"})+" à "+x.toLocaleTimeString("fr-BE",{hour:"2-digit",minute:"2-digit"})}catch(e){return s||""}};
+function devisLieu(d){const ch=d.chantierId&&S.chantiers.find(x=>x.id===d.chantierId);return(d.lieu||"").trim()||(ch?adrReelle(ch.adresse,ch.clientId):"")||client(d.clientId)?.adresse||""}
+function devisFin(d){const x=new Date((d.date||today())+"T12:00:00");x.setDate(x.getDate()+(num(d.validite)||30));return ymd(x)}
+const isMobile=()=>/iPhone|iPad|Android/i.test(navigator.userAgent)||(navigator.maxTouchPoints>1&&/Macintosh/.test(navigator.userAgent));
+function dlBlob(blob,name){const a=document.createElement("a");a.href=URL.createObjectURL(blob);a.download=name;document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(a.href),60000)}
+function pdfName(d){return("Devis "+d.numero+" "+cname(d.clientId)+(d.signature?" signe":"")).normalize("NFD").replace(/[\u0300-\u036f]/g,"").replace(/[\\/:*?"<>|]+/g,"-")+".pdf"}
+function devisPret(d){if(!d.clientId){toast("Choisissez le client.");return false}if(!(d.lignes||[]).some(l=>l.t!=="titre"&&String(l.n||"").trim())&&!(d.evac&&d.evac.on)){toast("Ajoutez au moins une prestation.");return false}return true}
+/* enregistrement automatique : 1,5 s après chaque changement, seulement si le devis a un client et une ligne */
+function autoDevis(){
+  const d=draft;if(!d||route.tab!=="devis"||!route.id||d._nc||!d.clientId||!(d.lignes||[]).length)return;
+  const old=S.devis.find(x=>x.id===d.id);const {_nc,...cur}=d;if(old&&JSON.stringify({...old,id:d.id})===JSON.stringify({...cur,id:d.id}))return;
+  clearTimeout(dAutoT);dAutoT=setTimeout(async()=>{if(!d.hist)dHist(d,"Devis créé");d.tva=num(d.tva);if(await save("devis",d)){dAutoLe=new Date().toLocaleTimeString("fr-BE",{hour:"2-digit",minute:"2-digit"});if(draft===d&&route.id==="new")route.id=d.id;const o=document.getElementById("dauto");if(o)o.textContent="✓ Enregistré automatiquement à "+dAutoLe}},1500)}
+function devisBar(d){
+  const t=devisTotals(d);const st=DFLOW.indexOf(d.statut);const j=d.sentAt?daysSince(d.sentAt):0;
+  const steps=DFLOW.map((s,i)=>`<span class="dstep ${d.statut==="refusé"?"":i<st?"ok":i===st?"on":""}">${i<st&&d.statut!=="refusé"?"✓ ":""}${["Brouillon","Envoyé","Accepté","Facturé"][i]}</span>`).join("");
+  const B=(act,txt,cls)=>`<button class="btn ${cls||""}" type="button" data-act="${act}">${txt}</button>`;
+  let info="",next="";
+  if(d.statut==="brouillon")next=B("sendDevis","📤 Envoyer au client")+B("signDevis","✍️ Faire signer sur place","alt");
+  else if(d.statut==="envoyé"){info=`Envoyé le ${fdate(d.sentAt)}${j?" (il y a "+j+" jour"+(j>1?"s":"")+")":" (aujourd'hui)"}.${j>=7?" <b style=\"color:var(--warn)\">Pensez à relancer.</b>":""}`;next=B("accDevis","✅ Le client accepte")+B("signDevis","✍️ Faire signer sur place","alt")+`<button class="btn alt" type="button" data-msg="relance">💬 Relancer</button>`+B("sendDevis","📤 Renvoyer","alt")+B("refDevis","Refusé","danger")}
+  else if(d.statut==="accepté"){info=d.signature?`✍️ Signé par <b>${esc(d.signature.nom)}</b> le ${fdt(d.signature.le)}.`:`Accepté${d.acceptLe?" le "+fdate(d.acceptLe):""}.`;next=(d.chantierId&&S.chantiers.some(x=>x.id===d.chantierId)?`<button class="btn alt" type="button" data-open="chantiers:${d.chantierId}">Ouvrir le chantier</button>`:B("chantierDevis","🏗️ Créer le chantier"))+B("factDevis","📄 Facture")+B("sendDevis",d.signature?"📤 Envoyer sa copie signée":"📤 Renvoyer le devis","alt")}
+  else if(d.statut==="facturé"){info=`Facture ${esc(d.factureNo||"")}${d.factureLe?" du "+fdate(d.factureLe):""}.`;next=B("factDevis","📄 Facture "+esc(d.factureNo||""))+(d.chantierId?`<button class="btn alt" type="button" data-open="chantiers:${d.chantierId}">Ouvrir le chantier</button>`:"")}
+  else{info=`Refusé${d.refusLe?" le "+fdate(d.refusLe):""}.`;next=B("dupDevis","Refaire une version")+B("sendDevis","📤 Renvoyer","alt")}
+  return`<div class="card dbar"><div class="dsteps">${steps}${d.statut==="refusé"?'<span class="dstep bad">Refusé</span>':""}</div>
+  <div class="row" style="margin:10px 0 2px"><span class="small">${esc(d.clientId?cname(d.clientId):(d._nc&&d._nc.nom)||"Client à choisir")}${d.objet?" · "+esc(d.objet):""}</span><b class="num">${eur(t.ttc)} TVAC</b></div>
+  ${info?`<p class="small" style="margin:4px 0 0">${info}</p>`:""}<div class="btns">${next}</div></div>${dSend?devisSendCard(d):""}`}
+function devisSendCard(d){
+  const c=client(d.clientId)||{};const msg=dMsg??messageText("envoiDevis",d);const mob=isMobile();
+  return`<div class="card" id="dsend"><h3 style="margin:0 0 6px">📤 Envoyer le devis ${esc(d.numero)}</h3>
+  <p class="small" style="margin:0">Le PDF est <b>interactif</b> : le client coche les options, remplit le bon pour accord et accepte d'un clic (e-mail ou WhatsApp).${d.signature?" Il contient la signature faite sur place.":""}</p>
+  <label for="ds_msg">Message qui accompagne le PDF</label><textarea id="ds_msg" data-dmsg rows="8">${esc(msg)}</textarea>
+  <div class="btns"><button class="btn" type="button" data-act="dsShare">${mob?"Envoyer (Mail, WhatsApp, SMS…)":"Partager le PDF"}</button>${!mob&&c.email?`<button class="btn alt" type="button" data-act="dsMail">✉️ E-mail à ${esc(c.email)}</button>`:""}${!mob&&c.tel?`<button class="btn alt" type="button" data-act="dsWa">WhatsApp</button>`:""}<button class="btn alt" type="button" data-act="dsDl">Télécharger le PDF</button><button class="btn alt" type="button" data-act="dsClose">Fermer</button></div>
+  <p class="small">${mob?"Choisissez Mail ou WhatsApp : le PDF est joint tout seul, avec le message.":"« Partager » joint le PDF au mail (Safari, Chrome récent). Avec « E-mail » ou « WhatsApp », le PDF est téléchargé et le message s'ouvre : glissez le PDF dedans."} Le devis passe alors en « envoyé » et le PDF est gardé dans l'historique.</p></div>`}
+async function devisEnvoi(how){
+  const d=draft;if(!d)return;if(!await ensureNewClient())return;if(!devisPret(d))return;
+  toast("Création du PDF…");let blob;try{blob=await makePdf(modelDevis(d))}catch(e){toast("PDF impossible ("+(e&&e.message||"erreur")+"). Vérifiez la connexion.");console.error(e);return}
+  const name=pdfName(d);const msg=dMsg??messageText("envoiDevis",d);const c=client(d.clientId)||{};let envoye=false;
+  if(how==="share"){const file=new File([blob],name,{type:"application/pdf"});
+    try{if(navigator.canShare&&navigator.canShare({files:[file]})){await navigator.share({files:[file],title:"Devis "+d.numero,text:msg});envoye=true}
+      else{dlBlob(blob,name);try{await navigator.clipboard.writeText(msg)}catch(e){}toast("Partage indisponible ici : PDF téléchargé et message copié.");envoye=true}}
+    catch(e){if(e&&e.name==="AbortError"){toast("Envoi annulé.");return}dlBlob(blob,name);envoye=true}}
+  else if(how==="mail"){dlBlob(blob,name);setTimeout(()=>{location.href=`mailto:${c.email||""}?subject=${encodeURIComponent("Devis "+d.numero+(d.objet?" : "+d.objet:"")+" · CŌNES Colors")}&body=${encodeURIComponent(msg+"\n\n(PDF du devis en pièce jointe)")}`},400);envoye=true}
+  else if(how==="wa"){dlBlob(blob,name);window.open("https://wa.me/"+telIntl(c.tel)+"?text="+encodeURIComponent(msg),"_blank");envoye=true}
+  else{dlBlob(blob,name);toast("PDF téléchargé : "+name)}
+  if(assetsApi){try{const r=await assetsApi.upload(blob);(d.pdfs=d.pdfs||[]).push({id:r.id,d:new Date().toISOString(),n:name,k:envoye?"envoyé":"téléchargé"})}catch(e){}}
+  if(!d.hist)dHist(d,"Devis créé");
+  if(envoye){if(d.statut==="brouillon"||d.statut==="refusé")d.statut="envoyé";if(!d.sentAt||d.statut==="envoyé")d.sentAt=today();dHist(d,(d.signature?"Copie signée envoyée":"Envoyé au client")+" ("+({share:"partage",mail:"e-mail",wa:"WhatsApp"}[how])+")");dSend=false;dMsg=null}
+  else dHist(d,"PDF téléchargé");
+  d.tva=num(d.tva);if(await save("devis",d,envoye?(d.statut==="envoyé"?"Devis envoyé ✓":"Envoyé ✓"):null)){route.id=d.id;rerender()}}
+async function devisStatut(st){const d=draft;if(!d)return;if(!await ensureNewClient())return;if(!d.clientId){toast("Choisissez le client.");return}
+  d.statut=st;if(st==="accepté"){d.acceptLe=today();dHist(d,"Accepté par le client")}if(st==="refusé"){d.refusLe=today();dHist(d,"Refusé par le client")}
+  if(await save("devis",d,st==="accepté"?"Devis accepté 🎉":"Devis marqué refusé.")){route.id=d.id;rerender()}}
+async function devisChantier(){const d=draft;if(!d)return;
+  const ch={id:uid(),clientId:d.clientId,titre:d.objet||"Travaux du devis "+d.numero,type:"",adresse:devisLieu(d),date:today(),statut:"prévu",mode:"devis",kit:[],lignes:[],note:"Devis "+d.numero+" accepté ("+eur(devisTotals(d).ht)+" HTVA).",m3:"",created:today()};
+  if(!await save("chantiers",ch))return;d.chantierId=ch.id;dHist(d,"Chantier créé");if(await save("devis",d)){go("chantiers",ch.id);toast("Chantier créé : choisissez le type de travail et la date.")}}
+/* signature sur place, au doigt, sur l'écran du téléphone */
+function signOverlay(){
+  const d=draft;if(!d)return;if(!devisPret(d))return;const c=client(d.clientId)||{};const opts=(d.lignes||[]).map((l,i)=>({l,i})).filter(x=>x.l.t!=="titre"&&x.l.opt);
+  const o=document.createElement("div");o.className="sigov";o.setAttribute("role","dialog");o.setAttribute("aria-modal","true");o.setAttribute("aria-label","Signature du devis");
+  const tot=()=>{const t=devisTotals(d);const add=opts.filter(x=>o.querySelector(`[data-sgo="${x.i}"]`)?.checked).reduce((s,x)=>s+num(x.l.q)*num(x.l.p),0)*(1-num(d.remise)/100);const ttc=t.ttc+add*(1+num(d.tva)/100);return ttc};
+  o.innerHTML=`<div class="sigbox"><h2 style="margin-top:0">✍️ Bon pour accord · devis ${esc(d.numero)}</h2>
+  <p style="margin:0 0 6px">${esc(d.objet||"Travaux")}</p><p class="small" style="margin:0">Total : <b id="sg_tot" class="num">${eur(tot())} TVAC</b>${num(d.acompte)?` · acompte ${num(d.acompte)} % à la commande`:""}</p>
+  ${opts.length?`<h3 style="margin:12px 0 4px;font-size:15px">Options souhaitées</h3>${opts.map(x=>`<label class="sgopt"><input type="checkbox" data-sgo="${x.i}"> ${esc(x.l.n)} <span class="num">+ ${eur(num(x.l.q)*num(x.l.p))} HTVA</span></label>`).join("")}`:""}
+  <label for="sg_nom">Nom du client</label><input id="sg_nom" autocomplete="name" value="${esc(c.nom||"")}">
+  <div class="row" style="margin-top:12px"><label style="margin:0">Signature avec le doigt</label><button class="chip" type="button" id="sg_clr">Effacer</button></div>
+  <canvas id="sg_cv" class="sigcv" aria-label="Zone de signature"></canvas>
+  <label class="sgopt"><input type="checkbox" id="sg_ok"> J'accepte ce devis, ses prix et ses conditions (lu et approuvé, bon pour accord).</label>
+  <div class="btns"><button class="btn" type="button" id="sg_val">Valider la signature</button><button class="btn alt" type="button" id="sg_x">Annuler</button></div></div>`;
+  document.body.appendChild(o);document.body.style.overflow="hidden";
+  const cv=o.querySelector("#sg_cv");const r=cv.getBoundingClientRect();const k=2;cv.width=Math.round(r.width*k);cv.height=Math.round(r.height*k);const g=cv.getContext("2d");g.lineWidth=2.6*k;g.lineCap="round";g.lineJoin="round";g.strokeStyle="#10140c";
+  let drawing=false,traits=0,last=null;const pt=e=>{const b=cv.getBoundingClientRect();return[(e.clientX-b.left)*k,(e.clientY-b.top)*k]};
+  cv.addEventListener("pointerdown",e=>{drawing=true;traits++;last=pt(e);cv.setPointerCapture(e.pointerId);g.beginPath();g.arc(last[0],last[1],g.lineWidth/2,0,7);g.fillStyle=g.strokeStyle;g.fill()});
+  cv.addEventListener("pointermove",e=>{if(!drawing)return;const p=pt(e);g.beginPath();g.moveTo(last[0],last[1]);g.lineTo(p[0],p[1]);g.stroke();last=p});
+  const stop=()=>{drawing=false};cv.addEventListener("pointerup",stop);cv.addEventListener("pointercancel",stop);
+  const close=()=>{o.remove();document.body.style.overflow=""};
+  o.addEventListener("change",e=>{if(e.target.dataset.sgo!==undefined)o.querySelector("#sg_tot").textContent=eur(tot())+" TVAC"});
+  o.querySelector("#sg_clr").onclick=()=>{g.clearRect(0,0,cv.width,cv.height);traits=0};
+  o.querySelector("#sg_x").onclick=close;
+  o.querySelector("#sg_val").onclick=async()=>{const nom=o.querySelector("#sg_nom").value.trim();
+    if(!nom){toast("Écrivez le nom du client.");return}if(!traits){toast("Le client doit signer dans le cadre.");return}if(!o.querySelector("#sg_ok").checked){toast("Cochez « J'accepte ce devis ».");return}
+    /* image réduite (≈ 600 px) pour le PDF et la synchro */
+    const s=document.createElement("canvas");s.width=600;s.height=Math.round(600*cv.height/cv.width);const sg=s.getContext("2d");sg.fillStyle="#fff";sg.fillRect(0,0,s.width,s.height);sg.drawImage(cv,0,0,s.width,s.height);
+    const pris=opts.filter(x=>o.querySelector(`[data-sgo="${x.i}"]`)?.checked);pris.forEach(x=>{x.l.opt=false;x.l.choisie=true});
+    d.signature={img:s.toDataURL("image/jpeg",0.8),nom,le:new Date().toISOString()};d.statut="accepté";d.acceptLe=today();
+    dHist(d,"Signé sur place par "+nom+(pris.length?" · options prises : "+pris.map(x=>x.l.n).join(", "):""));
+    if(!await ensureNewClient())return;d.tva=num(d.tva);if(await save("devis",d,"Devis signé ✓ Envoyez-lui sa copie.")){close();route.id=d.id;dSend=true;dMsg=null;rerender();setTimeout(()=>document.getElementById("dsend")?.scrollIntoView({behavior:"smooth",block:"center"}),80)}};
 }
 
 /* ---------- Contrats d'entretien ---------- */
@@ -1547,7 +1670,7 @@ const main=document.getElementById("main");
 main.addEventListener("click",e=>{if(route.tab!=="stats")return;const a=e.target.closest("[data-stan]");if(a){statAn=a.dataset.stan;statSel=null;rerender();return}
   const b=e.target.closest("[data-stsel]");if(b){statSel=statSel===b.dataset.stsel?null:b.dataset.stsel;rerender()}});
 main.addEventListener("input",e=>{
-  const el=e.target;
+  const el=e.target;if(route.tab==="devis"&&route.id&&draft)setTimeout(autoDevis,0);
   if(el.id==="qClient"){route.sub=el.value;const pos=el.selectionStart;render();const n=document.getElementById("qClient");n.focus();n.setSelectionRange(pos,pos);return}
   if(!draft)return;
   if(el.dataset.nc){draft._nc[el.dataset.nc]=el.value;if(el.dataset.nc==="adresse")upMap(el);return}
@@ -1560,11 +1683,12 @@ main.addEventListener("input",e=>{
   if(el.dataset.f==="clientId"&&(route.tab==="chantiers"||route.tab==="notes")&&el.value!=="__new"){const old=client(draft.clientId)?.adresse||"";if(!draft.adresse||draft.adresse===old)draft.adresse=client(el.value)?.adresse||""}
   if(el.dataset.f==="clientId"&&el.value==="__new"){draft._nc={nom:"",tel:"",email:"",adresse:"",type:"particulier"};draft.clientId="";rerender();setTimeout(()=>document.getElementById("nc_nom")?.focus(),50);return}
   if(el.dataset.f==="clientId"&&draft._nc)delete draft._nc;
-  if(el.dataset.f){let v=el.type==="checkbox"?el.checked:el.value;if(["tva","payeJour","taux","margeAchats","kmCost","tauxOuvrier","coutCamion","carbCamion","coutRemorque","essMachines","volRemorque","coutDecharge","freqSem","moisDebut","moisFin","prixPassage"].includes(el.dataset.f))v=num(v);if(el.dataset.f==="margePct"){draft.marge=num(v)/100;return}draft[el.dataset.f]=v;if(el.dataset.f==="statut"&&v==="envoyé"&&route.tab==="devis"&&!draft.sentAt)draft.sentAt=today();if(el.dataset.f==="statut"&&route.tab==="chantiers"){if(v==="décompte envoyé"&&!draft.envoyeLe)draft.envoyeLe=today();if(v==="payé"&&!draft.payeLe)draft.payeLe=today()}
+  if(el.dataset.f){let v=el.type==="checkbox"?el.checked:el.value;if(["tva","payeJour","taux","margeAchats","kmCost","tauxOuvrier","coutCamion","carbCamion","coutRemorque","essMachines","volRemorque","coutDecharge","freqSem","moisDebut","moisFin","prixPassage"].includes(el.dataset.f))v=num(v);if(el.dataset.f==="margePct"){draft.marge=num(v)/100;return}draft[el.dataset.f]=v;if(el.dataset.f==="statut"&&route.tab==="devis"){if(v==="envoyé"&&!draft.sentAt)draft.sentAt=today();if(v==="accepté"&&!draft.acceptLe)draft.acceptLe=today();if(v==="refusé")draft.refusLe=today();dHist(draft,"Statut : "+v)}if(el.dataset.f==="statut"&&route.tab==="chantiers"){if(v==="décompte envoyé"&&!draft.envoyeLe)draft.envoyeLe=today();if(v==="payé"&&!draft.payeLe)draft.payeLe=today()}
     if(route.tab==="contrats"&&["freqSem","moisDebut","moisFin","prixPassage"].includes(el.dataset.f)){softTotals();return}
-    if(route.tab==="devis"&&["heuresEst","acompte"].includes(el.dataset.f)){softTotals();return}
+    if(route.tab==="devis"&&["heuresEst","acompte","remise","validite"].includes(el.dataset.f)){softTotals();return}
     if((["tva","statut","clientId","parEquipe"].includes(el.dataset.f)||(route.tab==="compta"&&el.dataset.f==="chantierId"))&&route.tab!=="clients"){if(el.dataset.f==="clientId"&&route.tab==="devis"){draft.tva=num(client(v)?.tva??draft.tva)}rerender()}else if(route.tab==="decomptes"&&["payeJour","taux"].includes(el.dataset.f))softTotals();return}
-  if(el.dataset.l!==undefined){const l=draft.lignes[+el.dataset.l];if(el.dataset.lf==="opt"){l.opt=el.checked;rerender();return}l[el.dataset.lf]=el.dataset.lf==="n"?el.value:el.value.replace(",",".");softTotals();return}
+  if(el.dataset.l!==undefined){const l=draft.lignes[+el.dataset.l];if(el.dataset.lf==="opt"){l.opt=el.checked;if(!l.opt)delete l.choisie;rerender();return}l[el.dataset.lf]=["n","d","u"].includes(el.dataset.lf)?el.value:el.value.replace(",",".");if(el.dataset.lf==="n"||el.dataset.lf==="d")return;softTotals();return}
+  if(el.dataset.dmsg!==undefined){dMsg=el.value;return}
   if(el.dataset.a){const row=draft[el.dataset.a][+el.dataset.i];row[el.dataset.k]=el.type==="checkbox"?el.checked:(["d","cat","lib","n","mode","note","ouv","nom"].includes(el.dataset.k)?el.value:el.value.replace(",","."));if(el.tagName==="SELECT"||el.type==="checkbox"){rerender();return}softTotals();return}
   if(el.dataset.ev){draft.evac[el.dataset.ev]=el.dataset.ev==="on"?el.checked:el.dataset.ev==="site"?el.value:el.value.replace(",",".");
     if(el.dataset.ev==="site"){const s=S.cfg.decharges.find(x=>x.id===el.value);if(s){draft.evac.km=s.km*2;draft.evac.h=+((s.km*2/30)+0.75).toFixed(2)}}
@@ -1574,7 +1698,7 @@ main.addEventListener("input",e=>{
   if(el.dataset.ouvI!==undefined){draft.ouvriers[+el.dataset.ouvI][el.dataset.ouvF]=el.dataset.ouvF==="taux"?num(el.value):el.value}
   if(el.dataset.catI!==undefined){draft.catalogue[+el.dataset.catI][el.dataset.catF]=el.dataset.catF==="p"?num(el.value):el.value}
 });
-function rerender(){const m=document.getElementById("main");const y=window.scrollY;m.dataset.form="";const banner=online?"":m.querySelector(".banner")?.outerHTML||"";m.innerHTML=banner+apercuBar()+(VIEWS[route.tab]||vAccueil)();m.dataset.form=route.tab+":"+(route.id||"");window.scrollTo(0,y)}
+function rerender(){const m=document.getElementById("main");const y=window.scrollY;m.dataset.form="";const banner=online?"":m.querySelector(".banner")?.outerHTML||"";m.innerHTML=banner+apercuBar()+(VIEWS[route.tab]||vAccueil)();m.dataset.form=route.tab+":"+(route.id||"");window.scrollTo(0,y);if(route.tab==="devis"&&route.id&&draft)autoDevis()}
 let softT;function softTotals(){clearTimeout(softT);softT=setTimeout(()=>{const a=document.activeElement;const key=a&&(a.dataset.l!==undefined?`[data-l="${a.dataset.l}"][data-lf="${a.dataset.lf}"]`:a.dataset.j!==undefined?`[data-j="${a.dataset.j}"][data-jf="${a.dataset.jf}"]`:a.dataset.a?`[data-a="${a.dataset.a}"][data-i="${a.dataset.i}"][data-k="${a.dataset.k}"]`:a.dataset.ev?`[data-ev="${a.dataset.ev}"]`:a.id?"#"+a.id:null);const pos=a&&a.selectionStart;rerender();if(key){const n=document.querySelector(key);if(n){n.focus();try{n.setSelectionRange(pos,pos)}catch(e){}}}},500)}
 
 function shrink(file,max,q){return new Promise((res,rej)=>{const img=new Image();const u=URL.createObjectURL(file);img.onload=()=>{const k=Math.min(1,max/Math.max(img.width,img.height));const cv=document.createElement("canvas");cv.width=Math.round(img.width*k);cv.height=Math.round(img.height*k);cv.getContext("2d").drawImage(img,0,0,cv.width,cv.height);URL.revokeObjectURL(u);cv.toBlob(b=>b?res(b):rej(new Error("conversion")),"image/jpeg",q)};img.onerror=()=>{URL.revokeObjectURL(u);rej(new Error("image illisible"))};img.src=u})}
@@ -1631,6 +1755,7 @@ main.addEventListener("click",async e=>{
   if(b.dataset.cat){const c=S.cfg.catalogue[+b.dataset.cat];draft.lignes.push({n:c.n,u:c.u,q:1,p:c.p});rerender();toast("Ajouté : "+c.n);return}
   if(b.dataset.delouv!==undefined){draft.ouvriers.splice(+b.dataset.delouv,1);rerender();return}
   if(b.dataset.dell){draft.lignes.splice(+b.dataset.dell,1);rerender();return}
+  if(b.dataset.lup){const i=+b.dataset.lup;if(i>0){const L=draft.lignes;[L[i-1],L[i]]=[L[i],L[i-1]];rerender()}return}
   if(b.dataset.delj){draft.jours.splice(+b.dataset.delj,1);rerender();return}
   const a=b.dataset.act;if(!a)return;
   const confirmDel=async(col,label)=>{if(b.dataset.sure!=="1"){b.dataset.sure="1";b.textContent="Confirmer : "+label;return false}try{await store.remove(col,route.id);toast("Supprimé.");go(col);}catch(err){toast("Suppression refusée.")}return true};
@@ -1682,9 +1807,20 @@ main.addEventListener("click",async e=>{
     case"pomois":route.sub=b.dataset.m;rerender();break;
     case"saveChantier":if(!await ensureNewClient())break;draft.forfaitsOuv=(draft.forfaitsOuv||[]).filter(f=>num(f.m)).map(f=>({...f,m:String(num(f.m))}));draft.paiements=(draft.paiements||[]).filter(p=>num(p.m));draft.pourboires=(draft.pourboires||[]).filter(p=>num(p.m));majStatutPaie(draft);if(draft.adresse&&FAUSSE_ADR.test(draft.adresse))draft.adresse=client(draft.clientId)?.adresse||"";if(!draft.clientId){toast("Choisissez le client.");break}if(!draft.type){toast("Choisissez le type de travail.");break}if(await save("chantiers",draft,"Chantier enregistré."))go("chantiers");break;
     case"delChantier":await confirmDel("chantiers","supprimer ce chantier");break;
-    case"addLine":draft.lignes.push({n:"",u:"forfait",q:1,p:0});rerender();break;
+    case"addLine":draft.lignes.push({n:"",u:"forfait",q:1,p:0});rerender();{const n=draft.lignes.length-1;setTimeout(()=>document.querySelector(`[data-l="${n}"][data-lf="n"]`)?.focus(),50)}break;
+    case"addTitre":draft.lignes.push({t:"titre",n:""});rerender();{const n=draft.lignes.length-1;setTimeout(()=>document.querySelector(`[data-l="${n}"][data-lf="n"]`)?.focus(),50)}break;
+    case"sendDevis":if(!await ensureNewClient())break;if(!devisPret(draft))break;dSend=true;rerender();setTimeout(()=>document.getElementById("dsend")?.scrollIntoView({behavior:"smooth",block:"center"}),60);break;
+    case"dsShare":await devisEnvoi("share");break;
+    case"dsMail":await devisEnvoi("mail");break;
+    case"dsWa":await devisEnvoi("wa");break;
+    case"dsDl":await devisEnvoi("dl");break;
+    case"dsClose":dSend=false;dMsg=null;rerender();break;
+    case"signDevis":if(!await ensureNewClient())break;signOverlay();break;
+    case"accDevis":await devisStatut("accepté");break;
+    case"refDevis":await devisStatut("refusé");break;
+    case"chantierDevis":await devisChantier();break;
     case"addForfait":{draft.lignes.push({n:draft.objet||"Travaux (prix global)",u:"forfait",q:1,p:""});rerender();const n=draft.lignes.length-1;setTimeout(()=>document.querySelector(`[data-l="${n}"][data-lf="p"]`)?.focus(),50);break}
-    case"saveDevis":if(!await ensureNewClient())break;if(!draft.clientId){toast("Choisissez le client.");break}draft.tva=num(draft.tva);if(await save("devis",draft,"Devis "+draft.numero+" enregistré.")){route.id=draft.id;rerender()}break;
+    case"saveDevis":if(!await ensureNewClient())break;if(!draft.clientId){toast("Choisissez le client.");break}draft.tva=num(draft.tva);if(!draft.hist)dHist(draft,"Devis créé");if(await save("devis",draft,"Devis "+draft.numero+" enregistré.")){route.id=draft.id;rerender()}break;
     case"delDevis":await confirmDel("devis","supprimer ce devis");break;
     case"copyDevis":copyOut(devisText(draft));break;
     case"addJour":draft.jours.push({d:today(),hommes:1,h:8,note:""});rerender();break;
@@ -1722,7 +1858,7 @@ main.addEventListener("click",async e=>{
     case"markTermine":draft.statut="terminé";if(await save("chantiers",draft,"Chantier terminé : décompte prêt."))rerender();break;
     case"markEnvoye":draft.statut="décompte envoyé";draft.envoyeLe=today();if(await save("chantiers",draft,"Décompte marqué envoyé."))rerender();break;
     case"markPaye":{const e=encaisse(draft);if(e.partiel)draft.paiements.push({d:today(),m:String(+e.reste.toFixed(2)),mode:"Virement"})}draft.statut="payé";draft.payeLe=today();if(await save("chantiers",draft,"Paiement noté."))rerender();break;
-    case"dupDevis":{const c=JSON.parse(JSON.stringify(draft));c.id=uid();c.numero=nextNumero();c.date=today();c.statut="brouillon";delete c.sentAt;route={tab:"devis",id:"new",sub:null};draft=c;rerender();toast("Copie créée : pensez à enregistrer.");break}
+    case"dupDevis":{const c=JSON.parse(JSON.stringify(draft));c.id=uid();c.numero=nextNumero();c.date=today();c.statut="brouillon";["sentAt","acceptLe","refusLe","signature","pdfs","factureNo","factureLe","chantierId"].forEach(k=>delete c[k]);c.hist=[];dHist(c,"Copie du devis "+draft.numero);(c.lignes||[]).forEach(l=>delete l.choisie);dSend=false;dMsg=null;route={tab:"devis",id:"new",sub:null};draft=c;rerender();toast("Copie créée : pensez à enregistrer.");break}
     case"toDecompte":{const c=draft;if(!(c.heures||[]).length){toast("Aucune heure pointée sur ce chantier.");break}
       const byM={};c.heures.forEach(h=>{const m=(h.d||today()).slice(0,7);(byM[m]=byM[m]||[]).push({d:h.d||today(),hommes:num(h.hommes)||1,h:num(h.h),note:c.titre||c.type||""})});
       let okAll=true;for(const m of Object.keys(byM)){const id=c.clientId+"_"+m;const ex=S.decomptes.find(x=>x.id===id);const dc=ex?JSON.parse(JSON.stringify(ex)):{id,clientId:c.clientId,mois:m,jours:[],payeJour:S.cfg.payeJour};
@@ -1774,10 +1910,11 @@ function loadJsPDF(){if(window.jspdf)return Promise.resolve(window.jspdf.jsPDF);
 const pdfTxt=s=>String(s??"").replace(/Ō/g,"O").replace(/ō/g,"o").replace(/[→›]/g,">").replace(/[‘’]/g,"'").replace(/[“”«»]/g,'"').replace(/[–—]/g,"-").replace(/[\u00A0\u202F]/g," ").replace(/[^\x00-\xFF€œŒ…•]/g,"");
 const peur=n=>pdfTxt(eur(n));
 function nextFacture(){const y=new Date().getFullYear();const all=[...S.chantiers,...S.devis].map(x=>x.factureNo||"");const n=all.reduce((m,f)=>{const r=/^F-(\d{4})-(\d+)$/.exec(f);return r&&+r[1]===y?Math.max(m,+r[2]):m},0)+1;return"F-"+y+"-"+String(n).padStart(3,"0")}
-function modelDevis(d){const t=devisTotals(d);const rows=(d.lignes||[]).filter(l=>!l.opt).map(l=>({n:l.n,q:l.q,u:l.u||"",p:l.p}));
-  if(d.evac&&d.evac.on&&t.ev)rows.push({n:"Évacuation des déchets verts vers décharge professionnelle",q:1,u:"forfait",p:t.ev});
-  return{kind:"DEVIS",numero:d.numero,date:d.date,clientId:d.clientId,objet:d.objet,rows,options:(d.lignes||[]).filter(l=>l.opt).map(l=>({n:l.n,q:l.q,u:l.u||"",p:l.p})),
-    tva:num(d.tva),ht:t.ht,tvaM:t.tva,ttc:t.ttc,acompte:t.acompte?{pct:num(d.acompte),m:t.acompte}:null,validite:num(d.validite)||30}}
+function modelDevis(d){const t=devisTotals(d);const rows=[];
+  (d.lignes||[]).forEach(l=>{if(l.t==="titre")rows.push({titre:true,n:l.n||""});else if(!l.opt)rows.push({n:l.n,d:l.d||"",q:l.q,u:l.u||"",p:l.p})});
+  if(d.evac&&d.evac.on&&t.ev){if(rows.some(r=>r.titre))rows.push({titre:true,n:"Évacuation"});rows.push({n:"Évacuation des déchets verts vers décharge professionnelle",q:1,u:"forfait",p:t.ev})}
+  return{kind:"DEVIS",numero:d.numero,date:d.date,clientId:d.clientId,objet:d.objet,lieu:devisLieu(d),intro:d.intro||"",note:d.note||"",rows,options:(d.lignes||[]).filter(l=>l.t!=="titre"&&l.opt).map(l=>({n:l.n,d:l.d||"",q:l.q,u:l.u||"",p:l.p})),
+    tva:num(d.tva),ht:t.ht,tvaM:t.tva,ttc:t.ttc,rem:t.rem?{pct:num(d.remise),m:t.rem,brut:t.brut}:null,acompte:t.acompte?{pct:num(d.acompte),m:t.acompte}:null,validite:num(d.validite)||30,fin:devisFin(d),signature:d.signature||null,interactif:true}}
 function modelRegie(c){const t=regieTotals(c);const rows=[];
   [...(c.heures||[])].sort((a,b)=>(a.d||"").localeCompare(b.d||"")).forEach(h=>{const n=num(h.hommes)||1;rows.push({n:"Main-d'œuvre du "+fdate(h.d)+(n>1?" ("+n+" personnes)":""),q:+(n*num(h.h)).toFixed(2),u:"h",p:t.taux})});
   t.achatsL.forEach(a=>rows.push({n:"Fournitures : "+a.n,q:1,u:"",p:a.ht}));
@@ -1786,37 +1923,64 @@ function modelRegie(c){const t=regieTotals(c);const rows=[];
 async function makePdf(m){
   const JsPDF=await loadJsPDF();const doc=new JsPDF({unit:"mm",format:"a4"});const D=docCfg();const cl=client(m.clientId)||{};
   const W=210,L=16,R=W-16;let y=14;
-  const facture=m.kind==="FACTURE";const titre=facture?(D.tvaNum?"FACTURE":"DÉCOMPTE (PRO FORMA)"):"DEVIS";
+  const facture=m.kind==="FACTURE";const inter=!facture&&m.interactif;const telI=telIntl(D.tel);
+  doc.setProperties({title:pdfTxt((facture?"Facture ":"Devis ")+(m.numero||"")+" - "+(cl.nom||"")),subject:pdfTxt(m.objet||""),author:"CONES Colors",creator:"App CONE"});const titre=facture?(D.tvaNum?"FACTURE":"DÉCOMPTE (PRO FORMA)"):"DEVIS";
   const brand=(x,yy,sz)=>{doc.setFont("helvetica","bold");doc.setFontSize(sz);doc.text("C",x,yy);const wc=doc.getTextWidth("C");doc.text("O",x+wc,yy);const wo=doc.getTextWidth("O");doc.setLineWidth(sz*0.035);doc.line(x+wc+wo*0.18,yy-sz*0.36*0.98,x+wc+wo*0.82,yy-sz*0.36*0.98);doc.text("NES Colors",x+wc+wo,yy)};
   try{doc.addImage(LOGO_PDF,"JPEG",L,y,50,20)}catch(e){}
   brand(R-62,y+4,12);doc.setFont("helvetica","normal");doc.setFontSize(8.5);doc.setTextColor(60);
-  [D.adresse,"Tél. "+D.tel,D.email,D.tvaNum?"TVA "+D.tvaNum:"",D.iban?"IBAN "+D.iban:""].filter(Boolean).forEach((s,i)=>doc.text(pdfTxt(s),R-62,y+9+i*4));
+  [D.adresse,"Tél. "+D.tel,D.email,D.tvaNum?"TVA "+D.tvaNum:"",D.iban?"IBAN "+D.iban:""].filter(Boolean).forEach((s,i)=>{doc.text(pdfTxt(s),R-62,y+9+i*4);const w=doc.getTextWidth(pdfTxt(s));if(s===D.email)doc.link(R-62,y+6+i*4,w,4,{url:"mailto:"+D.email});if(s.startsWith("Tél."))doc.link(R-62,y+6+i*4,w,4,{url:"tel:+"+telI})});
   y=44;doc.setTextColor(0);doc.setFont("helvetica","bold");doc.setFontSize(18);doc.text(pdfTxt(titre),L,y);
   doc.setFontSize(10);doc.setFont("helvetica","normal");doc.text(pdfTxt("N° "+(m.numero||"")),L,y+6);doc.text(pdfTxt("Date : "+fdate(m.date)),L,y+11);
-  if(!facture)doc.text(pdfTxt("Valable "+m.validite+" jours"),L,y+16);
+  if(!facture)doc.text(pdfTxt(m.fin?"Valable jusqu'au "+fdate(m.fin):"Valable "+m.validite+" jours"),L,y+16);
   doc.setDrawColor(200);doc.roundedRect(R-80,y-6,80,30,2,2);doc.setFont("helvetica","bold");doc.text(pdfTxt(cl.nom||""),R-76,y);doc.setFont("helvetica","normal");doc.setFontSize(9);
   doc.splitTextToSize(pdfTxt(cl.adresse||""),72).concat(cl.tvaNum?["TVA "+pdfTxt(cl.tvaNum)]:[]).concat(cl.email?[pdfTxt(cl.email)]:[]).slice(0,4).forEach((s,i)=>doc.text(s,R-76,y+5+i*4.5));
   y+=30;doc.setFontSize(10);
   if(m.objet){doc.setFont("helvetica","bold");doc.text("Objet :",L,y);doc.setFont("helvetica","normal");const o=doc.splitTextToSize(pdfTxt(m.objet),R-L-16);doc.text(o,L+15,y);y+=o.length*5}
   if(m.lieu){doc.text(pdfTxt("Lieu des travaux : "+m.lieu),L,y);y+=5}
+  if(m.intro){doc.setFontSize(9.5);const it=doc.splitTextToSize(pdfTxt(m.intro),R-L);y+=2;doc.text(it,L,y);y+=it.length*4.3;doc.setFontSize(10)}
   y+=3;
   const cols=[L,L+100,L+117,L+137,R];const head=()=>{doc.setFillColor(237,242,227);doc.rect(L,y-4.5,R-L,7,"F");doc.setFont("helvetica","bold");doc.setFontSize(9);doc.text("Description",cols[0]+2,y);doc.text("Qté",cols[2]-2,y,{align:"right"});doc.text("Unité",cols[2]+2,y);doc.text("P.U. HTVA",cols[3]+18,y,{align:"right"});doc.text("Total HTVA",R-2,y,{align:"right"});doc.setFont("helvetica","normal");y+=7};
-  const page=need=>{if(y+need>275){doc.addPage();y=20;head()}};
-  const table=rows=>{head();rows.forEach(r=>{const lines=doc.splitTextToSize(pdfTxt(r.n),96);page(lines.length*4.5+2);doc.setFontSize(9);doc.text(lines,cols[0]+2,y);
+  const page=need=>{if(y+need>275){doc.addPage();y=20;head()}};const brk=need=>{if(y+need>275){doc.addPage();y=20}};
+  let secN=null,secT=0;const hasSec=m.rows.some(r=>r.titre);
+  const subtot=()=>{if(secN!==null&&hasSec&&secT){page(7);doc.setFont("helvetica","bold");doc.setFontSize(9);doc.text(pdfTxt("Sous-total"+(secN?" "+secN:"")),R-70,y);doc.text(peur(secT),R-2,y,{align:"right"});doc.setFont("helvetica","normal");y+=6.5}};
+  const table=(rows,noSec)=>{head();rows.forEach(r=>{
+    if(r.titre){if(!noSec)subtot();secN=r.n||"";secT=0;page(10);doc.setFont("helvetica","bold");doc.setFontSize(10);doc.setTextColor(70,105,15);doc.text(pdfTxt(r.n||""),cols[0]+2,y+0.5);doc.setTextColor(0);doc.setFont("helvetica","normal");y+=6;return}
+    doc.setFontSize(9);const lines=doc.splitTextToSize(pdfTxt(r.n),96);doc.setFontSize(8);const det=r.d?doc.splitTextToSize(pdfTxt(r.d),96):[];page(lines.length*4.5+det.length*3.4+2);doc.setFontSize(9);doc.text(lines,cols[0]+2,y);
     doc.text(pdfTxt(hfmt(r.q)),cols[2]-2,y,{align:"right"});doc.text(pdfTxt(r.u),cols[2]+2,y);doc.text(peur(r.p),cols[3]+18,y,{align:"right"});doc.text(peur(num(r.q)*num(r.p)),R-2,y,{align:"right"});
-    y+=lines.length*4.5+1.5;doc.setDrawColor(225);doc.line(L,y-2.5,R,y-2.5)})};
+    y+=lines.length*4.5;if(det.length){doc.setFontSize(8);doc.setTextColor(105);doc.text(det,cols[0]+2,y-0.9);doc.setTextColor(0);doc.setFontSize(9);y+=det.length*3.4}
+    y+=1.5;doc.setDrawColor(225);doc.line(L,y-2.5,R,y-2.5);if(!noSec&&secN!==null)secT+=num(r.q)*num(r.p)});if(!noSec)subtot()};
   table(m.rows);
-  page(30);y+=3;const tot=(a,b,bold)=>{doc.setFont("helvetica",bold?"bold":"normal");doc.setFontSize(bold?11:10);doc.text(pdfTxt(a),R-60,y);doc.text(pdfTxt(b),R-2,y,{align:"right"});y+=bold?7:5.5};
-  tot("Total HTVA",eur(m.ht));tot("TVA "+m.tva+" %",eur(m.tvaM));tot("Total TVAC",eur(m.ttc),true);
+  brk(36);y+=3;const tot=(a,b,bold)=>{doc.setFont("helvetica",bold?"bold":"normal");doc.setFontSize(bold?11:10);doc.text(pdfTxt(a),R-82,y);doc.text(pdfTxt(b),R-2,y,{align:"right"});y+=bold?7:5.5};
+  if(m.rem){tot("Sous-total HTVA",eur(m.rem.brut));tot("Remise "+m.rem.pct+" %","- "+eur(m.rem.m))}tot("Total HTVA",eur(m.ht));tot("TVA "+m.tva+" %",eur(m.tvaM));tot("Total TVAC",eur(m.ttc),true);
   if(m.acompte)tot("Acompte à la commande ("+m.acompte.pct+" %)",eur(m.acompte.m));
   if(m.paye){tot("Déjà perçu","- "+eur(m.paye.recu));tot("Reste à payer",eur(m.paye.reste),true)}
   doc.setFont("helvetica","normal");doc.setFontSize(9);
   const notes=[];if(m.tva===0)notes.push("Autoliquidation : TVA due par le cocontractant (art. 20, AR n° 1).");if(m.tva===6)notes.push("TVA 6 % : logement privé de plus de 10 ans, attestation du client requise.");
-  if(m.options&&m.options.length){page(12+m.options.length*5);y+=2;doc.setFont("helvetica","bold");doc.text("Options (non comprises dans le total)",L,y);y+=5;doc.setFont("helvetica","normal");table(m.options)}
+  if(m.options&&m.options.length&&inter){brk(16);y+=4;doc.setFont("helvetica","bold");doc.setFontSize(10);doc.text(pdfTxt("Options proposées : cochez celles que vous souhaitez"),L,y);y+=6;doc.setFont("helvetica","normal");
+    m.options.forEach((o,i)=>{doc.setFontSize(9);const tx=doc.splitTextToSize(pdfTxt(o.n+" ("+hfmt(o.q)+(o.u?" "+o.u:"")+")"),125);doc.setFontSize(8);const det=o.d?doc.splitTextToSize(pdfTxt(o.d),125):[];brk(tx.length*4.5+det.length*3.4+3);
+      doc.setDrawColor(110);doc.setLineWidth(0.3);doc.rect(L+1,y-3.7,4.6,4.6);const cb=new doc.AcroFormCheckBox();cb.fieldName="Option "+(i+1);cb.x=L+1;cb.y=y-3.7;cb.width=4.6;cb.height=4.6;cb.appearanceState="Off";doc.addField(cb);
+      doc.setFontSize(9);doc.text(tx,L+9,y);doc.text(pdfTxt("+ "+eur(num(o.q)*num(o.p))+" HTVA"),R-2,y,{align:"right"});y+=tx.length*4.5;if(det.length){doc.setFontSize(8);doc.setTextColor(105);doc.text(det,L+9,y-0.9);doc.setTextColor(0);y+=det.length*3.4}y+=1.8});
+    const so=m.options.reduce((s,o)=>s+num(o.q)*num(o.p),0);doc.setFontSize(8.5);doc.setTextColor(90);doc.text(pdfTxt("Avec toutes les options : "+eur(m.ttc+so*(1+m.tva/100))+" TVAC"),R-2,y+0.5,{align:"right"});doc.setTextColor(0);y+=5}
+  else if(m.options&&m.options.length){page(12+m.options.length*5);y+=2;doc.setFont("helvetica","bold");doc.text("Options (non comprises dans le total)",L,y);y+=5;doc.setFont("helvetica","normal");table(m.options,true)}
   if(facture){if(D.iban)notes.push("Paiement sur le compte "+D.iban+(m.numero?" avec la communication "+m.numero:"")+".");if(!D.tvaNum)notes.push("Document récapitulatif. La facture officielle est émise par Smart.")}
-  if(S.cfg.conditions)notes.push(S.cfg.conditions);if(D.mention)notes.push(D.mention);
-  y+=3;notes.forEach(n=>{const l=doc.splitTextToSize(pdfTxt(n),R-L);page(l.length*4.5);doc.text(l,L,y);y+=l.length*4.5+1});
-  if(!facture){page(32);y+=6;doc.setDrawColor(180);doc.rect(R-80,y,80,26);doc.setFontSize(9);doc.text("Bon pour accord, date et signature du client :",R-78,y+5)}
+  if(!facture&&m.acompte&&D.iban)notes.push("Acompte de "+eur(m.acompte.m)+" à verser à la commande sur le compte "+D.iban+" (communication "+m.numero+").");
+  if(m.note)notes.unshift(m.note);if(S.cfg.conditions)notes.push(S.cfg.conditions);if(D.mention)notes.push(D.mention);
+  y+=3;notes.forEach(n=>{const l=doc.splitTextToSize(pdfTxt(n),R-L);brk(l.length*4.5);doc.text(l,L,y);y+=l.length*4.5+1});
+  if(!facture&&m.signature&&m.signature.img){brk(46);y+=6;doc.setDrawColor(150,185,90);doc.setLineWidth(0.4);doc.roundedRect(L,y,R-L,38,2,2);doc.setFont("helvetica","bold");doc.setFontSize(11);doc.text("Bon pour accord",L+4,y+7);doc.setFont("helvetica","normal");doc.setFontSize(9);
+    doc.text(pdfTxt("Lu et approuvé, devis accepté par "+m.signature.nom+"."),L+4,y+13);doc.text(pdfTxt("Signé sur place le "+fdt(m.signature.le)+"."),L+4,y+18);
+    try{const ip=doc.getImageProperties(m.signature.img);const k=Math.min(74/ip.width,32/ip.height);doc.addImage(m.signature.img,/^data:image\/png/.test(m.signature.img)?"PNG":"JPEG",R-4-ip.width*k,y+3,ip.width*k,ip.height*k)}catch(e){}y+=40}
+  else if(inter){brk(76);y+=6;doc.setFillColor(244,248,234);doc.setDrawColor(165,200,105);doc.setLineWidth(0.4);doc.roundedRect(L,y,R-L,66,2,2,"FD");
+    doc.setFont("helvetica","bold");doc.setFontSize(11);doc.text("Bon pour accord",L+4,y+7);doc.setFont("helvetica","normal");doc.setFontSize(8);doc.setTextColor(90);
+    doc.text(doc.splitTextToSize(pdfTxt("Remplissez ce cadre directement dans le PDF (Aperçu sur Mac, Fichiers sur iPhone, Adobe Acrobat Reader), signez puis renvoyez-le, ou acceptez d'un clic avec un des boutons."),R-L-8),L+4,y+12);doc.setTextColor(0);
+    doc.setDrawColor(110);doc.setLineWidth(0.3);doc.setFillColor(255,255,255);doc.rect(L+4,y+19,4.6,4.6,"FD");const ok=new doc.AcroFormCheckBox();ok.fieldName="J'accepte ce devis";ok.x=L+4;ok.y=y+19;ok.width=4.6;ok.height=4.6;ok.appearanceState="Off";doc.addField(ok);
+    doc.setFontSize(9);doc.text(pdfTxt("J'accepte ce devis, ses prix et ses conditions (lu et approuvé)."),L+11,y+22.6);
+    const fld=(nm,lab,x,yy,w,h)=>{doc.setFontSize(8);doc.setTextColor(90);doc.text(pdfTxt(lab),x,yy-1.2);doc.setTextColor(0);doc.setFillColor(255,255,255);doc.setDrawColor(150);doc.rect(x,yy,w,h,"FD");const f=new doc.AcroFormTextField();f.fieldName=nm;f.x=x;f.y=yy;f.width=w;f.height=h;f.fontSize=10;f.value="";doc.addField(f)};
+    fld("Nom et prénom","Nom et prénom",L+4,y+30,84,7.5);fld("Date","Date",L+92,y+30,30,7.5);fld("Remarque","Date souhaitée ou remarque",L+4,y+42,118,7.5);
+    doc.setFontSize(8);doc.setTextColor(90);doc.text("Signature",L+126,y+28.8);doc.setTextColor(0);doc.setFillColor(255,255,255);doc.setDrawColor(150);doc.rect(L+126,y+30,R-L-130,19.5,"FD");
+    const corps="Bonjour Alexandre,\n\nJ'accepte le devis "+m.numero+" du "+fdate(m.date)+(m.objet?" ("+m.objet+")":"")+", d'un montant de "+eur(m.ttc)+" TVAC.\n"+(m.options&&m.options.length?"Options souhaitées : \n":"")+"Date souhaitée pour les travaux : \n\nNom : "+(cl.nom||"")+"\n";
+    const bt=[["Accepter par e-mail","mailto:"+D.email+"?subject="+encodeURIComponent("J'accepte le devis "+m.numero)+"&body="+encodeURIComponent(corps),[96,140,20]],["Accepter par WhatsApp","https://wa.me/"+telI+"?text="+encodeURIComponent(corps.replace("Bonjour Alexandre,\n\n","Bonjour Alexandre, ")),[37,160,80]],["Une question ? Appeler","tel:+"+telI,[110,118,100]]];
+    const bw=(R-L-8-6)/3;bt.forEach(([lab,url,c],i)=>{const bx=L+4+i*(bw+3),by=y+54;doc.setFillColor(...c);doc.roundedRect(bx,by,bw,8.5,2,2,"F");doc.setTextColor(255);doc.setFont("helvetica","bold");doc.setFontSize(9);doc.text(pdfTxt(lab),bx+bw/2,by+5.6,{align:"center"});doc.link(bx,by,bw,8.5,{url})});
+    doc.setTextColor(0);doc.setFont("helvetica","normal");y+=68}
   const n=doc.getNumberOfPages();for(let i=1;i<=n;i++){doc.setPage(i);doc.setFontSize(7.5);doc.setTextColor(120);doc.text(pdfTxt(D.adresse+" · "+D.tel+" · "+D.email),L,290);doc.text(i+" / "+n,R,290,{align:"right"});doc.setTextColor(0)}
   return doc.output("blob");
 }
